@@ -16,8 +16,12 @@
   <div class="form-container">
     <label for="studentName">Student Name:</label>
     <select id="studentName">
-      <option value="">-- Select Student --</option>
-    </select>
+  <option value="">-- Select Student --</option>
+</select>
+
+<button type="button" onclick="addNewStudent()">
+  ➕ Add New Student
+</button>
 
     <label for="mobileNumber">Mobile Number:</label>
     <select id="mobileNumber">
@@ -123,99 +127,24 @@ let lastGeneratedMessage = "";
     window.addEventListener("DOMContentLoaded", async function () {
       const students = [
   { name: "Shubham Dubey", mobile: "7415656581" },
-  { name: "Paras Nayak", mobile: "9109474221" },
-  { name: "Supriya Singh", mobile: "8882383925" },
-  { name: "Khushboo Kushwaha", mobile: "9243142882" },
-  { name: "Pradeep Yadav", mobile: "6265023322" },
-  { name: "Anshuman Patel", mobile: "9243994181" },
-  { name: "Mragendra Patel", mobile: "6261324663" },
-  { name: "Vaishanavi Mehra", mobile: "7725848220" },
-  { name: "Sanjay Mirotha", mobile: "9179120130" },
-  { name: "Anand Thakur", mobile: "7047408289" },
-  { name: "Ajay Baraskar", mobile: "9174870614" },
-  { name: "Prateek Kant", mobile: "7770968933" },
-  { name: "Vidhi Patel", mobile: "9329382695" },
-  { name: "Raj Kalosiya", mobile: "9109598404" },
-  { name: "Priya Suryavanshi", mobile: "9165132297" },
-  { name: "Aapka Manan", mobile: "9669727432" },
-  { name: "Raj Kumar Meena", mobile: "8085657884" },
-  { name: "Pratyaksh Dhakad", mobile: "7045706142" },
-  { name: "HarshWardhan", mobile: "8287722711" },
-  { name: "Anvita Chouhan", mobile: "7987630835" },
-  { name: "Vipin Patel", mobile: "9753653902" },
-  { name: "Jay Prakash Yadav", mobile: "6261476081" },
-  { name: "Ayush Pandey", mobile: "8878050539" },
-  { name: "Nitesh Ahirwar", mobile: "7489624124" },
-  { name: "Aditya Mehra", mobile: "9340373010" },
-  { name: "Aryan Soni", mobile: "8871522818" },
-  { name: "Himanshu Sen", mobile: "9340648420" },
-  { name: "Ravi Patidar", mobile: "8964006763" },
-  { name: "Divi Chouhan", mobile: "9522400701" },
-  { name: "Rajdeep Vishwakarma", mobile: "7770996528" },
-  { name: "Abhishek Sharma", mobile: "8770061508" },
-  { name: "Govind Rahangdale", mobile: "7909448937" },
-  { name: "Sonu Jatav", mobile: "8103128342" },
-  { name: "Rishu Gupta", mobile: "7000332823" },
-  { name: "Shalini Singroli", mobile: "6232124825" },
-  { name: "Divya Yadav", mobile: "6260497674" },
-  { name: "Priyanka Chouhan", mobile: "9179452283" },
-  { name: "Krishna Patel", mobile: "8269749288" },
-  { name: "Riya Rahangdale", mobile: "7999426292" },
-  { name: "Mahendra Singh Chouhan", mobile: "7970130730" },
-  { name: "Ayushi Jain", mobile: "7909569496" },
-  { name: "Khusal Rajurkar", mobile: "7049999632" },
-  { name: "Harsh Malviya", mobile: "6263346265" },
-  { name: "Ravi Singh", mobile: "6269087903" },
-  { name: "Sachin Verma", mobile: "9424866452" },
-  { name: "Pooja Chakraboty", mobile: "9926125035" },
-  { name: "Somesh Dhakad", mobile: "9754138691" },
-  { name: "Shriram Dhakad", mobile: "6260025818" },
-  { name: "Pawan Pandit", mobile: "8871126694" },
-  { name: "Shriyanshu Sahu", mobile: "8982798576" },
-  { name: "Vikas Pawar", mobile: "6266955434" },
-  { name: "Ananya Jain", mobile: "8226056951" },
-  { name: "Santlal Yadav", mobile: "8959290905" },
-  { name: "Vivek Thakur", mobile: "8815561566" },
-  { name: "Akshat Dubey", mobile: "6262927822" },
-  { name: "Hemant Singh Rajput", mobile: "9617064621" },
-  { name: "Sneha Sharma", mobile: "6264408704" },
-  { name: "Tanu Parmar", mobile: "8889182565" },
-  { name: "Soumy Mishra", mobile: "8349015441" },
-  { name: "Deepanshu  Gupta", mobile: "9630671006" },
-  { name: "Jyoti Patel", mobile: "9131343094" },
-  { name: "Kokil Dhakad", mobile: "7389330942" },
-  { name: "Adya Choubey", mobile: "9424411045" },
-  { name: "Shailendra Rawat", mobile: "8602694460" },
-  { name: "HarshWardhan Patel", mobile: "9302753890" },
-  { name: "Kshama Lodhi", mobile: "6260279101" },
-  { name: "Shubhanjali Mishra", mobile: "8770723276" },
-  { name: "Apoorvi Singhai", mobile: "8819896219" },
-  { name: "Susmita Chouhan", mobile: "8085267258" },
-  { name: "Mayuri Rajput", mobile: "9285408305" },
-  { name: "Shubhanshu Singare", mobile: "9399410382" },
-  { name: "Aman Meena", mobile: "9202563587" },
-  { name: "Rashmi Khargav", mobile: "8889902147" },
-  { name: "Harshita Chouhan", mobile: "9755303927" },
-  { name: "Kajal Chakrawarti", mobile: "7440292894" },
-  { name: "Aadarsh Kumar Gupta", mobile: "6266894304" },
-  { name: "Nanda Solanki", mobile: "8815026293" },
-  { name: "Jatin Kushwah", mobile: "9528295159" },
-  { name: "Uday Malhotra", mobile: "6267811391" },
-  { name: "Nikita Dhote", mobile: "8305088232" },
-  { name: "Harshita Rane", mobile: "9165464511" },
-  { name: "Sandhya Mourya", mobile: "9302422353" },
-  { name: "Tamanna Chouhan", mobile: "9111530152" },
-  { name: "Masoom Mhatre", mobile: "8871825378" },
-  { name: "Sonu Kumar Namdev", mobile: "7869226594" },
-  { name: "Shivam Shrivastava", mobile: "9407032896" },
-  { name: "Amit Kushwaha", mobile: "8962374312" },
-  { name: "Aman Tripathi", mobile: "7879745370" },
-  { name: "Sonal Ojha", mobile: "9109039442" },
-  { name: "Mehak Patel", mobile: "7489039764" },
-  { name: "Krish Chouhan", mobile: "9755623701" },
-  { name: "Nitin Dhakad", mobile: "9724172978" },
-  { name: "Ashutosh Mishra", mobile: "8103572465" }
+ 
       ];
+// पहले से सेव किए गए नए विद्यार्थियों को लोड करें
+const savedStudents = JSON.parse(localStorage.getItem("customStudents")) || [];
+
+savedStudents.forEach(newStudent => {
+  const exists = students.some(s =>
+    s.name.toLowerCase() === newStudent.name.toLowerCase() ||
+    s.mobile === newStudent.mobile
+  );
+
+  if (!exists) {
+    students.push(newStudent);
+  }
+});
+
+// नई Student List को बाकी functions के लिए उपलब्ध करें
+window.studentList = students;
 
       const studentSelect = document.getElementById("studentName");
       const mobileSelect = document.getElementById("mobileNumber");
@@ -974,10 +903,87 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 
-  </script>
+function addNewStudent() {
+  const name = prompt("नए विद्यार्थी का नाम लिखें:");
+
+  if (!name || !name.trim()) {
+    alert("कृपया विद्यार्थी का नाम लिखें।");
+    return;
+  }
+
+  const mobile = prompt("विद्यार्थी का मोबाइल नंबर लिखें:");
+
+  if (!mobile || !mobile.trim()) {
+    alert("कृपया मोबाइल नंबर लिखें।");
+    return;
+  }
+
+  const cleanName = name.trim();
+  const cleanMobile = mobile.replace(/\D/g, '');
+
+  if (cleanMobile.length < 10) {
+    alert("कृपया सही मोबाइल नंबर डालें।");
+    return;
+  }
+
+  // Duplicate विद्यार्थी की जाँच
+  const exists = window.studentList.some(s =>
+    s.name.toLowerCase() === cleanName.toLowerCase() ||
+    s.mobile.replace(/\D/g, '') === cleanMobile
+  );
+
+  if (exists) {
+    alert("यह विद्यार्थी पहले से लिस्ट में मौजूद है।");
+    return;
+  }
+
+  const newStudent = {
+    name: cleanName,
+    mobile: cleanMobile
+  };
+
+  // मुख्य लिस्ट में जोड़ें
+  window.studentList.push(newStudent);
+
+  // Local Storage में सेव करें
+  const savedStudents =
+    JSON.parse(localStorage.getItem("customStudents")) || [];
+
+  savedStudents.push(newStudent);
+
+  localStorage.setItem(
+    "customStudents",
+    JSON.stringify(savedStudents)
+  );
+
+  // तीनों Dropdown में विद्यार्थी जोड़ें
+  ["studentName", "historyStudent"].forEach(id => {
+    const select = document.getElementById(id);
+
+    const option = document.createElement("option");
+    option.value = cleanName;
+    option.textContent = cleanName;
+
+    select.appendChild(option);
+  });
+
+  const mobileSelect = document.getElementById("mobileNumber");
+
+  const mobileOption = document.createElement("option");
+  mobileOption.value = cleanMobile;
+  mobileOption.textContent = cleanMobile;
+
+  mobileSelect.appendChild(mobileOption);
+
+  // नए विद्यार्थी को चुनें
+  document.getElementById("studentName").value = cleanName;
+  mobileSelect.value = cleanMobile;
+
+  alert("नया विद्यार्थी सफलतापूर्वक जुड़ गया है।");
+}  
+</script>
 </body>
 </html>
-
 
 
 
