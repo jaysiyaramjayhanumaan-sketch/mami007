@@ -609,11 +609,13 @@ table.classList.add("colorful-table"); // optional, if you want more control
     fontSize: 10                // Larger font size for header
   },
   styles: {
-    fontSize: 9,               // Slightly bigger font for body
-    cellPadding: 4,
-    fontStyle: 'bold',          // Make body font bold
-    textColor: [30, 30, 30]     // Dark text color for better visibility
-  },
+  fontSize: 9,
+  cellPadding: 4,
+  fontStyle: 'bold',
+  textColor: [30, 30, 30],
+  valign: 'top',
+  overflow: 'linebreak'
+},
   alternateRowStyles: {
     fillColor: [240, 240, 240]  // Light gray background on alternate rows for readability
   },
@@ -627,7 +629,12 @@ table.classList.add("colorful-table"); // optional, if you want more control
     6: { cellWidth: 32 },
     7: { cellWidth: 18 },
     8: { cellWidth: 35 },
-    9: { cellWidth: 50 }
+   9: {
+  cellWidth: 50,
+  halign: 'left',
+  valign: 'top',
+  overflow: 'linebreak'
+}
   }
 });
 
@@ -684,12 +691,14 @@ async function downloadAllPaymentsPDF() {
       head: [["Seat No", "Mobile", "Start Date", "Month", "Due Date", "Fees", "Payment Date", "Mode", "Account", "Remark"]],
       body: rows,
       theme: 'grid',
-      styles: {
-        fontSize: 9,
-        cellPadding: 4,
-        fontStyle: 'bold',
-        textColor: [30, 30, 30]
-      },
+     styles: {
+  fontSize: 9,
+  cellPadding: 4,
+  fontStyle: 'bold',
+  textColor: [30, 30, 30],
+  valign: 'top',
+  overflow: 'linebreak'
+},
       headStyles: {
         fillColor: [63, 81, 181],
         textColor: [255, 255, 255],
@@ -699,7 +708,12 @@ async function downloadAllPaymentsPDF() {
         fillColor: [240, 240, 240]
       },
       columnStyles: {
-        9: { cellWidth: 60 }
+        9: {
+  cellWidth: 60,
+  halign: 'left',
+  valign: 'top',
+  overflow: 'linebreak'
+}
       },
       didDrawPage: function (data) {
         currentY = data.cursor.y + 10;
@@ -820,13 +834,17 @@ async function downloadMonthlyReport(month, year) {
     textColor: [0, 0, 0]
   },
 
-  columnStyles: {
-    2: { halign: "right" },   // Fees
-    3: { halign: "center" },  // Month
-    5: { halign: "center" },  // Mode
-    6: { halign: "center" }   // Account
-    // ❌ koi fixed width nahi
-  },
+ columnStyles: {
+  2: { halign: "right" },
+  3: { halign: "center" },
+  5: { halign: "center" },
+  6: { halign: "center" },
+  7: {
+    halign: "left",
+    valign: "top",
+    overflow: "linebreak"
+  }
+},
 
   didDrawPage: function () {
     const pageHeight = doc.internal.pageSize.getHeight();
