@@ -22,6 +22,9 @@
 <button type="button" onclick="addNewStudent()">
   ➕ Add New Student
 </button>
+<button type="button" onclick="updateStudent()">
+  ✏️ Update Student
+</button>
 
     <label for="mobileNumber">Mobile Number:</label>
     <select id="mobileNumber">
@@ -217,6 +220,17 @@ let lastGeneratedMessage = "";
 { name: "Sonal Ojha", mobile: "9109039442" },
 { name: "Ashutosh Mishra", mobile: "8103572465" }
       ];
+// पहले से Update किए गए विद्यार्थियों को लोड करें
+const studentEdits = JSON.parse(localStorage.getItem("studentEdits")) || [];
+
+studentEdits.forEach(edit => {
+  const student = students.find(s => s.name === edit.oldName);
+
+  if (student) {
+    student.name = edit.name;
+    student.mobile = edit.mobile;
+  }
+});
 // पहले से सेव किए गए नए विद्यार्थियों को लोड करें
 const savedStudents = JSON.parse(localStorage.getItem("customStudents")) || [];
 
@@ -1086,7 +1100,136 @@ function addNewStudent() {
   mobileSelect.value = cleanMobile;
 
   alert("नया विद्यार्थी सफलतापूर्वक जुड़ गया है।");
-}  
+} 
+
+function updateStudent() {
+  const oldName = document.getElementById("studentName").value;
+
+  if (!oldName) {
+    alert("पहले विद्यार्थी को Select करें।");
+    return;
+  }
+
+  const student = window.studentList.find(s => s.name === oldName);
+
+  if (!student) return;
+
+  const newName = prompt("विद्यार्थी का सही नाम लिखें:", student.name);
+  if (!newName || !newName.trim()) return;
+
+  const newMobile = prompt("सही मोबाइल नंबर लिखें:", student.mobile);
+  if (!newMobile || !newMobile.trim()) return;
+
+  const cleanName = newName.trim();
+  const cleanMobile = newMobile.replace(/\D/g, '');
+
+  if (cleanMobile.length < 10) {
+    alert("सही 10 अंकों का मोबाइल नंबर डालें।");
+    return;
+  }
+
+  // Duplicate Check
+  const duplicate = window.studentList.some(s =>
+    s !== student &&
+    (
+      s.name.toLowerCase() === cleanName.toLowerCase() ||
+      s.mobile.replace(/\D/g, '') === cleanMobile
+    )
+  );
+
+  if (duplicate) {
+    alert("यह नाम या मोबाइल नंबर किसी दूसरे विद्यार्थी के पास पहले से है।");
+    return;
+  }
+
+  const previousName = student.name;
+  const previousMobile = student.mobile;
+
+  // Student List Update
+  student.name = cleanName;
+  student.mobile = cleanMobile;
+
+  // Save edited student information permanently
+  let edits = JSON.parse(localStorage.getItem("studentEdits")) || [];
+
+  edits = edits.filter(s => s.oldName !== previousName);
+
+  edits.push({
+    oldName: previousName,
+    name: cleanName,
+    mobile: cleanMobile
+  });
+
+  localStorage.setItem("studentEdits", JSON.stringify(edits));
+
+  // Update Custom Students if applicable
+  let savedStudents = JSON.parse(localStorage.getItem("customStudents")) || [];
+
+  const customIndex = savedStudents.findIndex(s =>
+    s.name === previousName || s.mobile === previousMobile
+  );
+
+  if (customIndex !== -1) {
+    savedStudents[customIndex] = {
+      name: cleanName,
+      mobile: cleanMobile
+    };
+    localStorage.setItem("customStudents", JSON.stringify(savedStudents));
+  }
+
+  // Update Payment History student name
+  let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
+
+  if (previousName !== cleanName) {
+    const oldPayments = allPayments[previousName] || [];
+    const existingPayments = allPayments[cleanName] || [];
+
+    allPayments[cleanName] = [
+      ...oldPayments,
+      ...existingPayments
+    ];
+
+    delete allPayments[previousName];
+  }
+
+  // Update mobile number in all payment records
+  if (allPayments[cleanName]) {
+    allPayments[cleanName].forEach(p => {
+      p.mobileNumber = cleanMobile;
+    });
+  }
+
+  localStorage.setItem("payments", JSON.stringify(allPayments));
+
+  // Update all three dropdowns
+  ["studentName", "historyStudent"].forEach(id => {
+    const select = document.getElementById(id);
+
+    Array.from(select.options).forEach(option => {
+      if (option.value === previousName) {
+        option.value = cleanName;
+        option.textContent = cleanName;
+      }
+    });
+  });
+
+  const mobileSelect = document.getElementById("mobileNumber");
+
+  Array.from(mobileSelect.options).forEach(option => {
+    if (option.value === previousMobile) {
+      option.value = cleanMobile;
+      option.textContent = cleanMobile;
+    }
+  });
+
+  document.getElementById("studentName").value = cleanName;
+  document.getElementById("mobileNumber").value = cleanMobile;
+
+  alert("विद्यार्थी की जानकारी सफलतापूर्वक Update हो गई है।");
+
+  showHistory();
+}
+ 
 </script>
 </body>
 </html>
