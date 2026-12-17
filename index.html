@@ -303,32 +303,43 @@ window.studentList = students;
 function generateMessage(name, mobile, fees, months, paymentDate, startDate, dueDate, mode, remark) {
   return `📚✨ **WISDOM LIBRARY** ✨📚  
 ────────────────────────  
-🧾 **FEE RECEIPT**  
-────────────────────────  
+🧾 *WISDOM LIBRARY*
+*PAYMENT RECEIPT*
 
-Hello **${name}** 👋😊  
+━━━━━━━━━━━━━━━━━━━━
 
-📩 **Payment Received Successfully** ✅  
+Dear *${name}*,
 
-We are pleased to inform you that **your payment details are as follows:**  
+🙏 Thank you for your payment!
 
-💰 **Amount Paid:** ₹${fees}  
-📆 **Duration:** ${months} Month(s)  
-🗓️ **Payment Date:** ${paymentDate}  
-💳 **Mode of Payment:** ${mode}  
+We are pleased to confirm that your library fee has been received successfully.
 
-📅 **Subscription Period**  
-➡️ **From:** ${startDate}  
-➡️ **To:** ${dueDate}  
+*📋 PAYMENT DETAILS*
 
-${remark ? `📝 **Remark:** ${remark}` : ''}
+💰 *Amount Paid:* ₹${fees}
+📅 *Payment Date:* ${paymentDate}
+💳 *Payment Mode:* ${mode}
+📚 *Subscription:* ${months} Month(s)
 
-────────────────────────  
-🙏 **Thank you for your timely payment and continued trust in Wisdom Library.**  
+*📆 SUBSCRIPTION PERIOD*
 
-📘 We are always here to support your learning journey.  
-📚✨ **Keep learning, keep growing, and keep shining!** 🌟🚀😊`;
-}
+➡️ *Start Date:* ${startDate}
+➡️ *Valid Until:* ${dueDate}
+
+${remark ? `📝 *Remarks:* ${remark}` : ''}
+
+━━━━━━━━━━━━━━━━━━━━
+
+<escape>✅</escape> *PAYMENT STATUS: SUCCESSFUL*
+
+We sincerely appreciate your trust in *Wisdom Library*.
+
+Our commitment is to provide you with a peaceful and productive learning environment.
+
+🌟 *Stay Focused • Stay Consistent • Achieve Success*
+
+*Team Wisdom Library*
+🙏 Thank You & Happy Learning!
 
 
 
