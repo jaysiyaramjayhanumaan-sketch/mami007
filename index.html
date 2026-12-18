@@ -300,12 +300,11 @@ window.studentList = students;
       const day = startDate.getDate().toString().padStart(2, '0');
       document.getElementById("dueDate").value = `${year}-${month}-${day}`;
     }
-function generateMessage(name, mobile, fees, months, paymentDate, startDate, dueDate, mode, remark) {
-  return `📚✨ **WISDOM LIBRARY** ✨📚  
-────────────────────────  
-🧾 *WISDOM LIBRARY*
-*PAYMENT RECEIPT*
 
+function generateMessage(name, mobile, fees, months, paymentDate, startDate, dueDate, mode, remark) {
+  return `📚✨ *WISDOM LIBRARY* ✨📚
+━━━━━━━━━━━━━━━━━━━━
+🧾 *PAYMENT RECEIPT*
 ━━━━━━━━━━━━━━━━━━━━
 
 Dear *${name}*,
@@ -314,14 +313,14 @@ Dear *${name}*,
 
 We are pleased to confirm that your library fee has been received successfully.
 
-*📋 PAYMENT DETAILS*
+📋 *PAYMENT DETAILS*
 
 💰 *Amount Paid:* ₹${fees}
 📅 *Payment Date:* ${paymentDate}
 💳 *Payment Mode:* ${mode}
 📚 *Subscription:* ${months} Month(s)
 
-*📆 SUBSCRIPTION PERIOD*
+📆 *SUBSCRIPTION PERIOD*
 
 ➡️ *Start Date:* ${startDate}
 ➡️ *Valid Until:* ${dueDate}
@@ -329,8 +328,8 @@ We are pleased to confirm that your library fee has been received successfully.
 ${remark ? `📝 *Remarks:* ${remark}` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━
-
-<escape>✅</escape> *PAYMENT STATUS: SUCCESSFUL*
+✅ *PAYMENT STATUS: SUCCESSFUL*
+━━━━━━━━━━━━━━━━━━━━
 
 We sincerely appreciate your trust in *Wisdom Library*.
 
@@ -339,7 +338,10 @@ Our commitment is to provide you with a peaceful and productive learning environ
 🌟 *Stay Focused • Stay Consistent • Achieve Success*
 
 *Team Wisdom Library*
-🙏 Thank You & Happy Learning!
+
+🙏 Thank You & Happy Learning!`;
+}
+
 
 
 
