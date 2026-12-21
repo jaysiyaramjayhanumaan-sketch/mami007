@@ -5,6 +5,71 @@
   <title>Student Payment Manager</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="style.css">
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function () {
+  const firebaseConfig = {
+    apiKey: "AIzaSyCStpHWLHFqYq3QcSoiBNtW-ja5o58oxdc",
+    authDomain: "wisdom-library-1480b.firebaseapp.com",
+    projectId: "wisdom-library-1480b",
+    storageBucket: "wisdom-library-1480b.firebasestorage.app",
+    messagingSenderId: "757213612817",
+    appId: "1:757213612817:web:44180d96fa8a2aa252dab0",
+    measurementId: "G-M52SY22B8X"
+  };
+
+  if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+  }
+
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  window.WisdomBranding = {
+    libraryName: "Wisdom Library"
+  };
+
+  window.getCurrentLibraryName = function () {
+    return window.WisdomBranding?.libraryName || "Wisdom Library";
+  };
+
+  auth.onAuthStateChanged(async function (user) {
+    if (!user) return;
+
+    try {
+      const profileSnap = await db
+        .collection("libraryProfiles")
+        .doc(user.uid)
+        .get();
+
+      if (profileSnap.exists) {
+        const profile = profileSnap.data() || {};
+
+        window.WisdomBranding = {
+          uid: user.uid,
+          libraryName: profile.libraryName || "Wisdom Library",
+          tagline: profile.tagline || "",
+          photo: profile.photo || ""
+        };
+
+        // Browser tab का नाम बदलें
+        document.title = window.getCurrentLibraryName() + " | Payment Manager";
+
+        // Page की मुख्य Heading बदलें
+        const heading = document.querySelector("h1");
+        if (heading) {
+          heading.textContent = window.getCurrentLibraryName();
+        }
+      }
+    } catch (error) {
+      console.error("Library Profile Load Error:", error);
+    }
+  });
+})();
+</script>
 
   <!-- Load jsPDF and autoTable from CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -300,11 +365,13 @@ window.studentList = students;
       const day = startDate.getDate().toString().padStart(2, '0');
       document.getElementById("dueDate").value = `${year}-${month}-${day}`;
     }
-
+const libraryName = window.getCurrentLibraryName();
 function generateMessage(name, mobile, fees, months, paymentDate, startDate, dueDate, mode, remark) {
-  return `📚✨ *WISDOM LIBRARY* ✨📚
-━━━━━━━━━━━━━━━━━━━━
-🧾 *PAYMENT RECEIPT*
+  return `📚✨ **WISDOM LIBRARY** ✨📚  
+────────────────────────  
+🧾 **${libraryName}**
+*PAYMENT RECEIPT*
+
 ━━━━━━━━━━━━━━━━━━━━
 
 Dear *${name}*,
@@ -313,14 +380,14 @@ Dear *${name}*,
 
 We are pleased to confirm that your library fee has been received successfully.
 
-📋 *PAYMENT DETAILS*
+*📋 PAYMENT DETAILS*
 
 💰 *Amount Paid:* ₹${fees}
 📅 *Payment Date:* ${paymentDate}
 💳 *Payment Mode:* ${mode}
 📚 *Subscription:* ${months} Month(s)
 
-📆 *SUBSCRIPTION PERIOD*
+*📆 SUBSCRIPTION PERIOD*
 
 ➡️ *Start Date:* ${startDate}
 ➡️ *Valid Until:* ${dueDate}
@@ -328,8 +395,8 @@ We are pleased to confirm that your library fee has been received successfully.
 ${remark ? `📝 *Remarks:* ${remark}` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━
-✅ *PAYMENT STATUS: SUCCESSFUL*
-━━━━━━━━━━━━━━━━━━━━
+
+<escape>✅</escape> *PAYMENT STATUS: SUCCESSFUL*
 
 We sincerely appreciate your trust in *Wisdom Library*.
 
@@ -337,13 +404,9 @@ Our commitment is to provide you with a peaceful and productive learning environ
 
 🌟 *Stay Focused • Stay Consistent • Achieve Success*
 
-*Team Wisdom Library*
-
+*Team ${libraryName}*
 🙏 Thank You & Happy Learning!`;
 }
-
-
-
 
 function sendWhatsApp() {
   if (!lastSavedMobile || !lastGeneratedMessage) {
@@ -608,7 +671,7 @@ table.classList.add("colorful-table"); // optional, if you want more control
 
       doc.setFontSize(16);
       doc.setTextColor(40, 40, 40);
-      doc.text(`Payment History - ${studentName}`, 14, 15);
+      doc.text(`${window.getCurrentLibraryName()} - Payment History - ${studentName}`, 14, 15);
 
      const rows = history.map(p => [
   p.seatNumber || "-",
@@ -698,7 +761,7 @@ async function downloadAllPaymentsPDF() {
     const payments = allPayments[studentName];
     if (!payments || payments.length === 0) continue;
 
-    doc.text(`Payment History - ${studentName}`, 14, currentY);
+    doc.text(`${window.getCurrentLibraryName()} - Payment History - ${studentName}`, 14, currentY);
 
     const rows = payments.map(p => [
       p.seatNumber || "-",
@@ -772,7 +835,7 @@ async function downloadMonthlyReport(month, year) {
   const centerX = pageWidth / 2;
 
   // Header
-  const title = "Wisdom Library";
+  const title = window.getCurrentLibraryName();
   const reportTitle = "Monthly Fees Report";
   const monthYearText = `${getMonthName(month)} ${year}`;
   const generatedDate = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
