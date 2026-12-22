@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,39 +36,55 @@
   window.getCurrentLibraryName = function () {
     return window.WisdomBranding?.libraryName || "Wisdom Library";
   };
+window.libraryProfileReady = new Promise((resolve) => {
+  window.resolveLibraryProfile = resolve;
+});
 
-  auth.onAuthStateChanged(async function (user) {
-    if (!user) return;
+  
+auth.onAuthStateChanged(async function (user) {
+  if (!user) {
+    window.resolveLibraryProfile();
+    return;
+  }
 
-    try {
-      const profileSnap = await db
-        .collection("libraryProfiles")
-        .doc(user.uid)
-        .get();
+  try {
+    const profileSnap = await db
+      .collection("libraryProfiles")
+      .doc(user.uid)
+      .get();
 
-      if (profileSnap.exists) {
-        const profile = profileSnap.data() || {};
+    if (profileSnap.exists) {
+      const profile = profileSnap.data() || {};
 
-        window.WisdomBranding = {
-          uid: user.uid,
-          libraryName: profile.libraryName || "Wisdom Library",
-          tagline: profile.tagline || "",
-          photo: profile.photo || ""
-        };
+      window.WisdomBranding = {
+        uid: user.uid,
+        libraryName: profile.libraryName || "Wisdom Library",
+        tagline: profile.tagline || "",
+        photo: profile.photo || ""
+      };
 
-        // Browser tab का नाम बदलें
-        document.title = window.getCurrentLibraryName() + " | Payment Manager";
+      // Browser tab का नाम बदलें
+      document.title = window.getCurrentLibraryName() + " | Payment Manager";
 
-        // Page की मुख्य Heading बदलें
-        const heading = document.querySelector("h1");
-        if (heading) {
-          heading.textContent = window.getCurrentLibraryName();
-        }
+      // Page की मुख्य Heading बदलें
+      const heading = document.querySelector("h1");
+      if (heading) {
+        heading.textContent = window.getCurrentLibraryName();
       }
-    } catch (error) {
-      console.error("Library Profile Load Error:", error);
     }
-  });
+
+    // Profile लोड होने के बाद सूचना दें
+    window.resolveLibraryProfile();
+
+  } catch (error) {
+    console.error("Library Profile Load Error:", error);
+
+    // Error आने पर भी इंतजार खत्म करें
+    window.resolveLibraryProfile();
+  }
+});
+
+        
 })();
 </script>
 
@@ -137,13 +154,16 @@
   const modeSelect = document.getElementById("mode");
   const accountDiv = document.getElementById("accountDiv");
 
-  modeSelect.addEventListener("change", function() {
-    if (this.value === "Online") {
-      accountDiv.style.display = "block"; // Show account dropdown
-    } else {
-      accountDiv.style.display = "none"; // Hide account dropdown
-    }
-  });
+  
+modeSelect.addEventListener("change", function() {
+  if (this.value === "Online" || this.value === "Both") {
+    accountDiv.style.display = "block";
+  } else {
+    accountDiv.style.display = "none";
+    document.getElementById("account").value = "";
+  }
+});
+
 </script>
 
 
@@ -411,43 +431,60 @@ Our commitment is to provide you with a peaceful and productive learning environ
 🙏 Thank You & Happy Learning!`;
 }
 
-function sendWhatsApp() {
+async function sendWhatsApp() {
   if (!lastSavedMobile || !lastGeneratedMessage) {
     alert("Mobile number or message not found!");
     return;
   }
 
+  const newTab = window.open("about:blank", "_blank");
+
+  await window.libraryProfileReady;
+
   const mobile = lastSavedMobile.replace(/\D/g, '');
-  const message = encodeURIComponent(lastGeneratedMessage);
+  const libraryName = window.getCurrentLibraryName();
+
+  let messageText = lastGeneratedMessage;
+  messageText = messageText.replace(/Wisdom Library/gi, libraryName);
+
+  const message = encodeURIComponent(messageText);
   const url = `https://wa.me/91${mobile}?text=${message}`;
-  window.open(url, "_blank");
+
+  if (newTab) {
+    newTab.location.href = url;
+  } else {
+    window.location.href = url;
+  }
 }
 
 
 
 
-function sendSMS() {
+async function sendSMS() {
   if (!lastSavedMobile || !lastGeneratedMessage) {
     alert("Mobile number or message not found!");
     return;
   }
 
-  const mobile = lastSavedMobile.replace(/\D/g, '');
+  const newTab = window.open("about:blank", "_blank");
 
-  // SMS भेजते समय वर्तमान Library Name लें
+  await window.libraryProfileReady;
+
+  const mobile = lastSavedMobile.replace(/\D/g, '');
   const libraryName = window.getCurrentLibraryName();
 
-  // पुराने मैसेज में भी Library Name अपडेट करें
   let smsText = lastGeneratedMessage;
-
   smsText = smsText.replace(/Wisdom Library/gi, libraryName);
 
   const message = encodeURIComponent(smsText);
   const smsUrl = `sms:+91${mobile}?body=${message}`;
 
-  window.open(smsUrl, "_blank");
+  if (newTab) {
+    newTab.location.href = smsUrl;
+  } else {
+    window.location.href = smsUrl;
+  }
 }
-
 function showShareButtons() {
   document.getElementById("shareOptions").style.display = "block";
 }
@@ -550,6 +587,7 @@ function hideShareButtons() {
         fees: document.getElementById("fees").value,
         paymentDate: document.getElementById("paymentDate").value,
         mode: document.getElementById("mode").value,
+        account: document.getElementById("account").value,
         remark: document.getElementById("remark").value
       };
 
