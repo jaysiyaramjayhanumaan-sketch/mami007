@@ -141,6 +141,7 @@
       appShell.style.display = 'block';
 
       if (logoutButton) logoutButton.style.display = 'inline-block';
+window.dispatchEvent(new Event('wisdomCustomerReady'));
 
     } catch (err) {
       await auth.signOut();
