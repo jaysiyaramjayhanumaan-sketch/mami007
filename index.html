@@ -28,6 +28,8 @@
 
   const auth = firebase.auth();
   const db = firebase.firestore();
+window.firebaseAuth = auth;
+window.firebaseDb = db;
 
   window.WisdomBranding = {
     libraryName: "Wisdom Library"
@@ -114,12 +116,138 @@ auth.onAuthStateChanged(async function (user) {
     <p id="licenseMessage" style="display:none; color:red; text-align:center;"></p>
   </div>
 </div>
+
 <div id="mainApp" style="display:none;">
+
 <button type="button" id="licenseLogoutBtn"
-  style="display:none; float:right; padding:8px 15px;">
+  style="display:none; padding:8px 15px;">
   Logout
 </button>
+
+<div class="dashboard-layout">
+
+  <aside class="sidebar">
+    <h2>WISDOM</h2>
+    <p class="sidebar-subtitle">PAYMENT MANAGER</p>
+
+    <nav>
+      <button onclick="showSection('dashboardSection')">🏠 Dashboard</button>
+      <button onclick="showSection('studentSection')">👨‍🎓 Student Management</button>
+      <button onclick="showSection('paymentSection')">💰 Payment Entry</button>
+      <button onclick="showSection('historySection')">📋 Payment History</button>
+      <button onclick="showSection('reportsSection')">📊 Reports</button>
+      <button onclick="showSection('backupSection')">💾 Backup & Restore</button>
+    </nav>
+  </aside>
+
+  <main class="dashboard-main">
+    <div class="dashboard-topbar">
+      <h2>Wisdom Library Dashboard</h2>
+    </div>
+
+<section id="dashboardSection" class="dashboard-section">
+
+  <div class="welcome-panel">
+    <h1>Welcome to Wisdom Library</h1>
+    <p>Payment Management Dashboard</p>
+  </div>
+
+  <div class="stats-grid">
+
+    <div class="stat-card">
+      <span>Total Students</span>
+      <h2 id="totalStudents">0</h2>
+    </div>
+
+    <div class="stat-card">
+      <span>Total Payments</span>
+      <h2 id="totalPayments">0</h2>
+    </div>
+
+    <div class="stat-card">
+      <span>Total Income</span>
+      <h2 id="totalIncome">₹0</h2>
+    </div>
+
+  </div>
+
+</section>
+
   <h1>Student Payment Manager</h1>
+
+<section id="studentSection" class="dashboard-section">
+
+  <div class="welcome-panel">
+    <h1>Student Management</h1>
+    <p>Manage your Wisdom Library students</p>
+  </div>
+
+  <div class="student-management-panel">
+    <h2>Student Details</h2>
+    <p>नए विद्यार्थी जोड़ने या पुराने विद्यार्थी की जानकारी अपडेट करने के लिए नीचे दिए गए बटन इस्तेमाल करें।</p>
+
+    <div class="button-group">
+      <button type="button" onclick="addNewStudent()">➕ Add New Student</button>
+      <button type="button" onclick="updateStudent()">✏️ Update Student</button>
+    </div>
+
+    <button type="button" onclick="showSection('paymentSection')">
+      💰 Go to Payment Entry
+    </button>
+  </div>
+
+</section>
+
+<section id="reportsSection" class="dashboard-section">
+
+  <div class="welcome-panel">
+    <h1>Reports</h1>
+    <p>Wisdom Library Payment Reports</p>
+  </div>
+
+  <div class="student-management-panel">
+    <h2>Payment Reports</h2>
+
+    <button type="button" onclick="downloadAllPaymentsPDF()">
+      📄 Download All Payments
+    </button>
+
+    <button type="button" onclick="openMonthPicker()">
+      📅 Download Monthly Report
+    </button>
+
+    <p>किसी एक विद्यार्थी की रिपोर्ट के लिए Payment History में जाएँ।</p>
+
+    <button type="button" onclick="showSection('historySection')">
+      📋 Go to Payment History
+    </button>
+  </div>
+
+</section>
+
+<section id="backupSection" class="dashboard-section">
+
+  <div class="welcome-panel">
+    <h1>Backup & Restore</h1>
+    <p>Protect Your Payment Data</p>
+  </div>
+
+  <div class="student-management-panel">
+    <h2>Data Management</h2>
+
+    <button type="button" onclick="backupData()">
+      🔄 Backup Payment Data
+    </button>
+
+    <button type="button" onclick="restoreData()">
+      ♻️ Restore Payment Data
+    </button>
+  </div>
+
+</section>
+
+
+<section id="paymentSection" class="dashboard-section">
 
   <div class="form-container">
     <label for="studentName">Student Name:</label>
@@ -211,11 +339,12 @@ modeSelect.addEventListener("change", function() {
   <button onclick="sendSMS()">✉️ Send SMS</button>
   <button onclick="hideShareButtons()">❌ Cancel</button>
 </div>
+</section>
 
   </div>
 
   <hr>
-
+<section id="historySection" class="dashboard-section">
   <div class="history-container">
     <h2>View Payment History</h2>
     <label for="historyStudent">Select Student:</label>
@@ -232,6 +361,7 @@ modeSelect.addEventListener("change", function() {
     <input type="month" id="monthPicker" style="display:none;" />
 
   </div>
+</section>
 
   <!-- All JavaScript here -->
   <script>
@@ -358,6 +488,75 @@ savedStudents.forEach(newStudent => {
 
 // नई Student List को बाकी functions के लिए उपलब्ध करें
 window.studentList = students;
+// Firebase customer data reference
+window.getCustomerDataRef = function () {
+  const user = window.firebaseAuth.currentUser;
+
+  if (!user) {
+    throw new Error("Customer login not found.");
+  }
+
+  return window.firebaseDb
+    .collection("customerData")
+    .doc(user.uid);
+};
+// Save old students to Firebase
+window.migrateWisdomStudents = async function () {
+  const students = window.studentList || [];
+  const customerRef = window.getCustomerDataRef();
+
+  const batch = window.firebaseDb.batch();
+
+  students.forEach(function (student) {
+    const studentId = encodeURIComponent(
+      student.name.trim().toLowerCase()
+    );
+
+    const studentRef = customerRef
+      .collection("students")
+      .doc(studentId);
+
+    batch.set(studentRef, {
+      name: student.name,
+      mobile: student.mobile || "",
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  });
+
+  await batch.commit();
+
+  console.log("Students saved to Firebase:", students.length);
+};
+// Customer login ke baad Firebase migration start hoga
+window.addEventListener("wisdomCustomerReady", async function () {
+  console.log("Wisdom customer login successful.");
+
+  window.checkWisdomOldData();
+
+  try {
+    await window.migrateWisdomStudents();
+    alert("Students Firebase में सफलतापूर्वक सेव हो गए!");
+  } catch (error) {
+    console.error("Student Migration Error:", error);
+    alert("Students सेव नहीं हुए। Console में Error देखें।");
+  }
+});
+// Check old customer data before migration
+window.checkWisdomOldData = function () {
+  const students = window.studentList || [];
+  const payments = JSON.parse(localStorage.getItem("payments") || "{}");
+
+  let paymentCount = 0;
+
+  Object.values(payments).forEach(function (records) {
+    if (Array.isArray(records)) {
+      paymentCount += records.length;
+    }
+  });
+
+  console.log("Old Students:", students.length);
+  console.log("Old Payments:", paymentCount);
+};
 
       const studentSelect = document.getElementById("studentName");
       const mobileSelect = document.getElementById("mobileNumber");
@@ -445,7 +644,7 @@ ${remark ? `📝 *Remarks:* ${remark}` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━
 
-✅ *PAYMENT STATUS: SUCCESSFUL*
+<escape>✅</escape> *PAYMENT STATUS: SUCCESSFUL*
 
 We sincerely appreciate your trust in *${libraryName}*.
 
@@ -1375,8 +1574,24 @@ function updateStudent() {
 
   showHistory();
 }
+function showSection(sectionId) {
+  document.querySelectorAll(".dashboard-section").forEach(section => {
+    section.style.display = "none";
+  });
+
+  const selectedSection = document.getElementById(sectionId);
+
+  if (selectedSection) {
+    selectedSection.style.display = "block";
+  }
+}
+
+// पहली बार Dashboard दिखाएँ
+showSection("dashboardSection");
  
 </script>
+  </main>
+</div>
 </div>
 <script src="license.js"></script>
 </body>
