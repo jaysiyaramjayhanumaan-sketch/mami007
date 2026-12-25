@@ -1663,7 +1663,9 @@ function updateDashboardStats() {
     "₹" + totalIncome.toLocaleString("en-IN");
 }
 
-updateDashboardStats();
+window.addEventListener("DOMContentLoaded", function () {
+  updateDashboardStats();
+});
 showSection("dashboardSection"); 
 </script>
   </main>
