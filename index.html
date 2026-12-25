@@ -1,141 +1,41 @@
+/* Mobile Three Dot Menu */
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Student Payment Manager</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="style.css">
-<!-- Firebase SDK -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-(function () {
-  const firebaseConfig = {
-    apiKey: "AIzaSyCStpHWLHFqYq3QcSoiBNtW-ja5o58oxdc",
-    authDomain: "wisdom-library-1480b.firebaseapp.com",
-    projectId: "wisdom-library-1480b",
-    storageBucket: "wisdom-library-1480b.firebasestorage.app",
-    messagingSenderId: "757213612817",
-    appId: "1:757213612817:web:44180d96fa8a2aa252dab0",
-    measurementId: "G-M52SY22B8X"
-  };
+.mobile-menu-toggle {
+  display: none;
+}
 
-  if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
+@media screen and (max-width: 600px) {
+
+  .mobile-menu-toggle {
+    display: block;
+    margin: 10px auto;
+    width: 48px;
+    height: 42px;
+    border: 1px solid #38bdf8;
+    border-radius: 10px;
+    background: #123b63;
+    color: white;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
   }
 
-  const auth = firebase.auth();
-  const db = firebase.firestore();
-window.firebaseAuth = auth;
-window.firebaseDb = db;
-
-  window.WisdomBranding = {
-    libraryName: "Wisdom Library"
-  };
-
-  window.getCurrentLibraryName = function () {
-    return window.WisdomBranding?.libraryName || "Wisdom Library";
-  };
-window.libraryProfileReady = new Promise((resolve) => {
-  window.resolveLibraryProfile = resolve;
-});
-
-  
-auth.onAuthStateChanged(async function (user) {
-  if (!user) {
-    window.resolveLibraryProfile();
-    return;
+  .sidebar nav {
+    display: none;
   }
 
-  try {
-    const profileSnap = await db
-      .collection("libraryProfiles")
-      .doc(user.uid)
-      .get();
-
-    if (profileSnap.exists) {
-      const profile = profileSnap.data() || {};
-
-      window.WisdomBranding = {
-        uid: user.uid,
-        libraryName: profile.libraryName || "Wisdom Library",
-        tagline: profile.tagline || "",
-        photo: profile.photo || ""
-      };
-
-      // Browser tab का नाम बदलें
-      document.title = window.getCurrentLibraryName() + " | Payment Manager";
-
-      // Page की मुख्य Heading बदलें
-      const heading = document.querySelector("h1");
-      if (heading) {
-        heading.textContent = window.getCurrentLibraryName();
-      }
-    }
-
-    // Profile लोड होने के बाद सूचना दें
-    window.resolveLibraryProfile();
-
-  } catch (error) {
-    console.error("Library Profile Load Error:", error);
-
-    // Error आने पर भी इंतजार खत्म करें
-    window.resolveLibraryProfile();
+  .sidebar nav.mobile-menu-open {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
   }
-});
+}
 
-        
-})();
-</script>
 
-  <!-- Load jsPDF and autoTable from CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
-</head>
-<body>
-<div id="licenseGate" style="display:none; min-height:100vh; justify-content:center; align-items:center; padding:20px;">
-  <div style="width:100%; max-width:380px; padding:25px; background:white; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.15);">
-    <h2 style="text-align:center;">Customer Login</h2>
-
-    <form id="customerLoginForm">
-      <label>Email Address</label>
-      <input type="email" id="customerLoginEmail" required
-        placeholder="Enter Email" style="width:100%; padding:12px; margin:8px 0 15px;">
-
-      <label>Password</label>
-      <input type="password" id="customerLoginPassword" required
-        placeholder="Enter Password" style="width:100%; padding:12px; margin:8px 0 15px;">
-
-      <button type="submit" id="customerLoginBtn" style="width:100%; padding:12px;">
-        Login to Payment Manager
-      </button>
-    </form>
-
-    <p id="licenseMessage" style="display:none; color:red; text-align:center;"></p>
-  </div>
-</div>
-
-<div id="mainApp" style="display:none;">
-
-<button type="button" id="licenseLogoutBtn"
-  style="display:none; padding:8px 15px;">
-  Logout
-</button>
-
-<div class="dashboard-layout">
-
-  <aside class="sidebar">
-    <h2>WISDOM</h2>
-    <p class="sidebar-subtitle">PAYMENT MANAGER</p>
+ class="sidebar-subtitle">PAYMENT MANAGER</p>
 
     <nav>
-<p class="sidebar-subtitle">PAYMENT MANAGER</p>
-<button type="button" class="mobile-menu-toggle"
-  onclick="toggleMobileMenu()">
-  ⋮
-</button>
+
       <button onclick="showSection('dashboardSection')">🏠 Dashboard</button>
       <button onclick="showSection('studentSection')">👨‍🎓 Student Management</button>
       <button onclick="showSection('paymentSection')">💰 Payment Entry</button>
