@@ -711,37 +711,3 @@ body {
   }
 }
 
-/* Mobile Three Dot Menu */
-
-.mobile-menu-toggle {
-  display: none;
-}
-
-@media screen and (max-width: 600px) {
-
-  .mobile-menu-toggle {
-    display: block;
-    margin: 10px auto;
-    width: 48px;
-    height: 42px;
-    border: 1px solid #38bdf8;
-    border-radius: 10px;
-    background: #123b63;
-    color: white;
-    font-size: 28px;
-    font-weight: bold;
-    cursor: pointer;
-  }
-
-  .sidebar nav {
-    display: none;
-  }
-
-  .sidebar nav.mobile-menu-open {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 7px;
-  }
-}
-
-
