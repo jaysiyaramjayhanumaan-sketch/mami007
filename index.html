@@ -32,18 +32,49 @@
 }
 
 
- class="sidebar-subtitle">PAYMENT MANAGER</p>
+ 
+<aside class="sidebar">
 
-    <nav>
+  <h2>WISDOM</h2>
 
-      <button onclick="showSection('dashboardSection')">🏠 Dashboard</button>
-      <button onclick="showSection('studentSection')">👨‍🎓 Student Management</button>
-      <button onclick="showSection('paymentSection')">💰 Payment Entry</button>
-      <button onclick="showSection('historySection')">📋 Payment History</button>
-      <button onclick="showSection('reportsSection')">📊 Reports</button>
-      <button onclick="showSection('backupSection')">💾 Backup & Restore</button>
-    </nav>
-  </aside>
+  <p class="sidebar-subtitle">PAYMENT MANAGER</p>
+
+  <button type="button"
+    class="mobile-menu-toggle"
+    onclick="toggleMobileMenu()">
+    ⋮
+  </button>
+
+  <nav id="sidebarMenu">
+
+    <button onclick="showSection('dashboardSection')">
+      🏠 Dashboard
+    </button>
+
+    <button onclick="showSection('studentSection')">
+      👨‍🎓 Student Management
+    </button>
+
+    <button onclick="showSection('paymentSection')">
+      💰 Payment Entry
+    </button>
+
+    <button onclick="showSection('historySection')">
+      📋 Payment History
+    </button>
+
+    <button onclick="showSection('reportsSection')">
+      📊 Reports
+    </button>
+
+    <button onclick="showSection('backupSection')">
+      💾 Backup & Restore
+    </button>
+
+  </nav>
+
+</aside>
+
 
   <main class="dashboard-main">
     <div class="dashboard-topbar">
