@@ -126,24 +126,56 @@ auth.onAuthStateChanged(async function (user) {
 
 <div class="dashboard-layout">
 
-  <aside class="sidebar">
-    <h2>WISDOM</h2>
-    <p class="sidebar-subtitle">PAYMENT MANAGER</p>
+  
+<aside class="sidebar" id="mainSidebar">
 
-    <nav>
-      <button onclick="showSection('dashboardSection')">🏠 Dashboard</button>
-      <button onclick="showSection('studentSection')">👨‍🎓 Student Management</button>
-      <button onclick="showSection('paymentSection')">💰 Payment Entry</button>
-      <button onclick="showSection('historySection')">📋 Payment History</button>
-      <button onclick="showSection('reportsSection')">📊 Reports</button>
-      <button onclick="showSection('backupSection')">💾 Backup & Restore</button>
-    </nav>
-  </aside>
+  <h2>WISDOM</h2>
+  <p class="sidebar-subtitle">PAYMENT MANAGER</p>
+
+  <nav id="sidebarMenu">
+    <button onclick="showSection('dashboardSection')">
+      🏠 Dashboard
+    </button>
+
+    <button onclick="showSection('studentSection')">
+      👨‍🎓 Student Management
+    </button>
+
+    <button onclick="showSection('paymentSection')">
+      💰 Payment Entry
+    </button>
+
+    <button onclick="showSection('historySection')">
+      📋 Payment History
+    </button>
+
+    <button onclick="showSection('reportsSection')">
+      📊 Reports
+    </button>
+
+    <button onclick="showSection('backupSection')">
+      💾 Backup & Restore
+    </button>
+  </nav>
+
+</aside>
+
+<div id="sidebarOverlay" onclick="toggleSidebar()"></div>
 
   <main class="dashboard-main">
-    <div class="dashboard-topbar">
-      <h2>Wisdom Library Dashboard</h2>
-    </div>
+    
+<div class="dashboard-topbar">
+
+  <button type="button"
+    id="menuToggle"
+    onclick="toggleSidebar()">
+    ☰
+  </button>
+
+  <h2>Wisdom Library Dashboard</h2>
+
+</div>
+
 
 <section id="dashboardSection" class="dashboard-section">
 
@@ -1574,7 +1606,27 @@ function updateStudent() {
 
   showHistory();
 }
+// Sidebar Hide / Show
+function toggleSidebar() {
+  const sidebar = document.getElementById("mainSidebar");
+  const overlay = document.getElementById("sidebarOverlay");
+
+  sidebar.classList.toggle("sidebar-open");
+  overlay.classList.toggle("overlay-open");
+}
+
+// Sidebar बंद करना
+function closeSidebar() {
+  document.getElementById("mainSidebar")
+    .classList.remove("sidebar-open");
+
+  document.getElementById("sidebarOverlay")
+    .classList.remove("overlay-open");
+}
+
+// Dashboard Sections बदलना
 function showSection(sectionId) {
+
   document.querySelectorAll(".dashboard-section").forEach(section => {
     section.style.display = "none";
   });
@@ -1584,11 +1636,12 @@ function showSection(sectionId) {
   if (selectedSection) {
     selectedSection.style.display = "block";
   }
+
+  closeSidebar();
 }
 
 // पहली बार Dashboard दिखाएँ
-showSection("dashboardSection");
- 
+showSection("dashboardSection"); 
 </script>
   </main>
 </div>
