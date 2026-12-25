@@ -691,6 +691,106 @@ body {
   flex-shrink: 0;
 }
 
+/* ===== WISDOM PREMIUM DASHBOARD POLISH ===== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #071426 !important;
+  color: #eaf2ff;
+}
+
+.dashboard-layout {
+  min-height: 100vh;
+  width: 100%;
+}
+
+.dashboard-main {
+  padding: 25px !important;
+}
+
+.dashboard-topbar {
+  min-height: 70px;
+  box-shadow: 0 8px 25px rgba(0,0,0,0.18);
+}
+
+.dashboard-topbar h2 {
+  text-align: left !important;
+  font-size: 21px;
+  letter-spacing: 0.4px;
+}
+
+.welcome-panel {
+  background: linear-gradient(120deg, #123c67, #075985);
+  border: 1px solid rgba(85,200,255,0.35);
+  padding: 30px;
+  border-radius: 18px;
+}
+
+.welcome-panel h1 {
+  text-align: left !important;
+  font-size: 27px;
+  margin: 0 0 10px;
+}
+
+.stats-grid {
+  margin-top: 22px;
+}
+
+.stat-card {
+  min-height: 135px;
+  transition: transform 0.25s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-5px);
+  border-color: #38bdf8;
+}
+
+.student-management-panel,
+.form-container,
+.history-container {
+  max-width: 100%;
+}
+
+.dashboard-section {
+  animation: dashboardFade 0.3s ease;
+}
+
+@keyframes dashboardFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-main {
+    padding: 12px !important;
+  }
+
+  .welcome-panel h1 {
+    font-size: 22px;
+  }
+
+  .dashboard-topbar {
+    padding: 12px;
+  }
+
+  .dashboard-topbar h2 {
+    font-size: 16px;
+  }
+}
+
+
 
 
 
