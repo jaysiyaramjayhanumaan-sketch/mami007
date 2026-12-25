@@ -1641,6 +1641,29 @@ function showSection(sectionId) {
 }
 
 // पहली बार Dashboard दिखाएँ
+// Dashboard Statistics
+function updateDashboardStats() {
+
+  const students = window.studentList || [];
+  const payments = JSON.parse(localStorage.getItem("payments")) || {};
+
+  let totalPayments = 0;
+  let totalIncome = 0;
+
+  Object.values(payments).forEach(studentPayments => {
+    studentPayments.forEach(payment => {
+      totalPayments++;
+      totalIncome += Number(payment.fees) || 0;
+    });
+  });
+
+  document.getElementById("totalStudents").textContent = students.length;
+  document.getElementById("totalPayments").textContent = totalPayments;
+  document.getElementById("totalIncome").textContent =
+    "₹" + totalIncome.toLocaleString("en-IN");
+}
+
+updateDashboardStats();
 showSection("dashboardSection"); 
 </script>
   </main>
