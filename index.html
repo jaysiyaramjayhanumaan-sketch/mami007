@@ -365,6 +365,11 @@ auth.onAuthStateChanged(async function (user) {
     style="margin-top:10px; width:100%; padding:12px;">
     ➕ Add My Bank Account
   </button>
+<button type="button"
+    onclick="window.deletePaymentAccount()"
+    style="margin-top:10px; width:100%; padding:12px; background:#dc3545; color:white; border:none; border-radius:6px;">
+    🗑️ Delete Selected Account
+</button>
 
 </div>
 
@@ -1748,6 +1753,53 @@ window.loadPaymentAccounts = async function () {
 
   } catch (error) {
     console.error("Account Load Error:", error);
+  }
+};
+// Delete Customer Personal Bank Account
+window.deletePaymentAccount = async function () {
+  try {
+    const accountSelect = document.getElementById("account");
+    const accountName = accountSelect.value;
+
+    if (!accountName) {
+      alert("Please select an account first.");
+      return;
+    }
+
+    const confirmDelete = confirm(
+      "Kya aap '" + accountName + "' account delete karna chahte hain?"
+    );
+
+    if (!confirmDelete) {
+      return;
+    }
+
+    const accountRef = window.getCustomerDataRef()
+      .collection("settings")
+      .doc("paymentAccounts");
+
+    const doc = await accountRef.get();
+
+    if (!doc.exists || !Array.isArray(doc.data().accounts)) {
+      alert("Account nahi mila.");
+      return;
+    }
+
+    const accounts = doc.data().accounts.filter(function (name) {
+      return name !== accountName;
+    });
+
+    await accountRef.set({
+      accounts: accounts
+    }, { merge: true });
+
+    await window.loadPaymentAccounts();
+
+    alert("Account successfully delete ho gaya!");
+
+  } catch (error) {
+    console.error("Account Delete Error:", error);
+    alert("Account delete nahi hua: " + error.message);
   }
 };
 
