@@ -1380,16 +1380,55 @@ function openMonthPicker() {
 
 
 
+
 async function backupData() {
   try {
+    const user = window.firebaseAuth.currentUser;
+
+    if (!user) {
+      alert("Please login first.");
+      return;
+    }
+
+    // Local Storage Data
     const backup = {
+      backupDate: new Date().toISOString(),
       payments: JSON.parse(localStorage.getItem("payments") || "{}"),
       customStudents: JSON.parse(localStorage.getItem("customStudents") || "[]"),
-      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]")
+      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]"),
+      students: window.studentList || [],
+      firebaseStudents: [],
+      bankAccounts: []
     };
 
+    // Firebase Students Backup
+    const customerRef = window.getCustomerDataRef();
+
+    const studentsSnapshot = await customerRef
+      .collection("students")
+      .get();
+
+    studentsSnapshot.forEach(function (doc) {
+      backup.firebaseStudents.push({
+        id: doc.id,
+        ...doc.data()
+      });
+    });
+
+    // Firebase Bank Accounts Backup
+    const accountRef = customerRef
+      .collection("settings")
+      .doc("paymentAccounts");
+
+    const accountDoc = await accountRef.get();
+
+    if (accountDoc.exists) {
+      backup.bankAccounts = accountDoc.data().accounts || [];
+    }
+
+    // Save JSON Backup File
     const fileHandle = await window.showSaveFilePicker({
-      suggestedName: "student_payments_backup.json",
+      suggestedName: "student_payments_full_backup.json",
       types: [{
         description: "JSON File",
         accept: { "application/json": [".json"] }
@@ -1397,23 +1436,32 @@ async function backupData() {
     });
 
     const writable = await fileHandle.createWritable();
+
     await writable.write(JSON.stringify(backup, null, 2));
     await writable.close();
 
-    alert("✅ Payments and Students Backup saved successfully!");
+    alert("✅ Complete Backup saved successfully!");
 
   } catch (err) {
     if (err.name !== "AbortError") {
-      alert("❌ Failed to save backup.");
-      console.error(err);
+      alert("❌ Backup Failed: " + err.message);
+      console.error("Backup Error:", err);
     }
   }
 }
 
 
 
+
 async function restoreData() {
   try {
+    const user = window.firebaseAuth.currentUser;
+
+    if (!user) {
+      alert("Please login first.");
+      return;
+    }
+
     const [fileHandle] = await window.showOpenFilePicker({
       types: [{
         description: "JSON File",
@@ -1422,35 +1470,80 @@ async function restoreData() {
     });
 
     const file = await fileHandle.getFile();
-    const text = await file.text();
-    const json = JSON.parse(text);
+    const json = JSON.parse(await file.text());
 
-    if (!confirm("Are you sure you want to restore this backup? This will overwrite current data.")) {
+    if (!json || typeof json !== "object") {
+      throw new Error("Invalid backup file.");
+    }
+
+    if (!confirm(
+      "Are you sure you want to restore this backup? Current payment and account data will be replaced."
+    )) {
       return;
     }
 
-    // New backup format: Payments + Students
-    if (
-      json &&
-      typeof json === "object" &&
-      Object.prototype.hasOwnProperty.call(json, "payments")
-    ) {
-      localStorage.setItem("payments", JSON.stringify(json.payments || {}));
-      localStorage.setItem("customStudents", JSON.stringify(json.customStudents || []));
-      localStorage.setItem("studentEdits", JSON.stringify(json.studentEdits || []));
+    // Restore Local Storage
+    if (Object.prototype.hasOwnProperty.call(json, "payments")) {
+      localStorage.setItem(
+        "payments",
+        JSON.stringify(json.payments || {})
+      );
 
+      localStorage.setItem(
+        "customStudents",
+        JSON.stringify(json.customStudents || [])
+      );
+
+      localStorage.setItem(
+        "studentEdits",
+        JSON.stringify(json.studentEdits || [])
+      );
     } else {
-      // Old backup format: Payments only
+      // Old backup format
       localStorage.setItem("payments", JSON.stringify(json));
     }
 
-    alert("✅ Backup restored successfully! Page will now refresh.");
+    // Restore Firebase Data
+    const customerRef = window.getCustomerDataRef();
+
+    // Restore Students
+    if (Array.isArray(json.firebaseStudents)) {
+      const batch = window.firebaseDb.batch();
+
+      json.firebaseStudents.forEach(function(student) {
+        if (!student.id || !student.name) return;
+
+        const studentRef = customerRef
+          .collection("students")
+          .doc(student.id);
+
+        batch.set(studentRef, {
+          name: student.name,
+          mobile: student.mobile || "",
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      });
+
+      await batch.commit();
+    }
+
+    // Restore Bank Accounts
+    if (Array.isArray(json.bankAccounts)) {
+      await customerRef
+        .collection("settings")
+        .doc("paymentAccounts")
+        .set({
+          accounts: json.bankAccounts
+        }, { merge: true });
+    }
+
+    alert("✅ Complete Backup Restored Successfully! Page will now refresh.");
     window.location.reload();
 
   } catch (err) {
     if (err.name !== "AbortError") {
-      alert("❌ Failed to restore data.");
-      console.error(err);
+      alert("❌ Restore Failed: " + err.message);
+      console.error("Restore Error:", err);
     }
   }
 }
