@@ -163,6 +163,7 @@ auth.onAuthStateChanged(async function (user) {
 <div id="sidebarOverlay" onclick="toggleSidebar()"></div>
 
   <main class="dashboard-main">
+
     
 <div class="dashboard-topbar">
 
@@ -204,7 +205,30 @@ auth.onAuthStateChanged(async function (user) {
   </div>
 
 </section>
+<section id="historySection" class="dashboard-section">
 
+  <div class="history-container">
+    <h2>View Payment History</h2>
+
+    <label for="historyStudent">Select Student:</label>
+
+    <select id="historyStudent" onchange="showHistory()">
+      <option value="">-- Select Student --</option>
+    </select>
+
+    <div id="paymentHistory"></div>
+
+    <button onclick="downloadPDF()">📄 Download</button>
+
+    <button onclick="downloadAllPaymentsPDF()">📄 Download All</button>
+
+    <button onclick="openMonthPicker()">📅 Download Monthly Report</button>
+
+    <input type="month" id="monthPicker" style="display:none;">
+
+  </div>
+
+</section>
   <h1>Student Payment Manager</h1>
 
 <section id="studentSection" class="dashboard-section">
@@ -217,6 +241,11 @@ auth.onAuthStateChanged(async function (user) {
   <div class="student-management-panel">
     <h2>Student Details</h2>
     <p>नए विद्यार्थी जोड़ने या पुराने विद्यार्थी की जानकारी अपडेट करने के लिए नीचे दिए गए बटन इस्तेमाल करें।</p>
+<label for="manageStudentSelect">Select Student:</label>
+
+<select id="manageStudentSelect" style="width:100%; padding:12px; margin:10px 0 15px;">
+  <option value="">-- Select Student --</option>
+</select>
 
     <div class="button-group">
       <button type="button" onclick="addNewStudent()">➕ Add New Student</button>
@@ -287,12 +316,7 @@ auth.onAuthStateChanged(async function (user) {
   <option value="">-- Select Student --</option>
 </select>
 
-<button type="button" onclick="addNewStudent()">
-  ➕ Add New Student
-</button>
-<button type="button" onclick="updateStudent()">
-  ✏️ Update Student
-</button>
+
 
     <label for="mobileNumber">Mobile Number:</label>
     <select id="mobileNumber">
@@ -326,15 +350,24 @@ auth.onAuthStateChanged(async function (user) {
 </select>
 
 <!-- Account dropdown initially hidden -->
+
+<!-- Customer Personal Bank Accounts -->
 <div id="accountDiv" style="display:none; margin-top:10px;">
+
   <label for="account">Select Account:</label>
-  <select id="account">
+
+  <select id="account" style="width:100%; padding:12px;">
     <option value="">-- Select Account --</option>
-    <option value="Arvind Choubey">Arvind Choubey</option>
-    <option value="Archana Choubey">Archana Choubey</option>
-    <option value="Abhishek Choubey">Abhishek Choubey</option>
   </select>
+
+  <button type="button"
+    onclick="window.addPaymentAccount()"
+    style="margin-top:10px; width:100%; padding:12px;">
+    ➕ Add My Bank Account
+  </button>
+
 </div>
+
 
 <script>
   const modeSelect = document.getElementById("mode");
@@ -376,24 +409,7 @@ modeSelect.addEventListener("change", function() {
   </div>
 
   <hr>
-<section id="historySection" class="dashboard-section">
-  <div class="history-container">
-    <h2>View Payment History</h2>
-    <label for="historyStudent">Select Student:</label>
-    <select id="historyStudent" onchange="showHistory()">
-      <option value="">-- Select Student --</option>
-    </select>
-    <div id="paymentHistory"></div>
-    <button onclick="downloadPDF()">📄 Download</button>
-    <button onclick="downloadAllPaymentsPDF()">📄 Download All</button>
-    <!-- Your Download Button -->
-    <button onclick="openMonthPicker()">📅 Download Monthly Report</button>
 
-    <!-- Hidden Month Picker -->
-    <input type="month" id="monthPicker" style="display:none;" />
-
-  </div>
-</section>
 
   <!-- All JavaScript here -->
   <script>
@@ -562,6 +578,7 @@ window.migrateWisdomStudents = async function () {
 // Customer login ke baad Firebase migration start hoga
 window.addEventListener("wisdomCustomerReady", async function () {
   console.log("Wisdom customer login successful.");
+await window.loadPaymentAccounts();
 
   window.checkWisdomOldData();
 
@@ -594,22 +611,36 @@ window.checkWisdomOldData = function () {
       const mobileSelect = document.getElementById("mobileNumber");
       const historySelect = document.getElementById("historyStudent");
 
-      students.forEach(s => {
-        let option1 = document.createElement("option");
-        option1.value = s.name;
-        option1.text = s.name;
-        studentSelect.add(option1);
+     // Student Dropdowns
+const manageStudentSelect = document.getElementById("manageStudentSelect");
 
-        let option2 = document.createElement("option");
-        option2.value = s.mobile;
-        option2.text = s.mobile;
-        mobileSelect.add(option2);
+students.forEach(s => {
 
-        let option3 = document.createElement("option");
-        option3.value = s.name;
-        option3.text = s.name;
-        historySelect.add(option3);
-      });
+  // Student Management Dropdown
+  let option1 = document.createElement("option");
+  option1.value = s.name;
+  option1.textContent = s.name;
+  manageStudentSelect.add(option1);
+
+  // Payment Entry Dropdown
+  let option2 = document.createElement("option");
+  option2.value = s.name;
+  option2.textContent = s.name;
+  studentSelect.add(option2);
+
+  // Mobile Number Dropdown
+  let option3 = document.createElement("option");
+  option3.value = s.mobile;
+  option3.textContent = s.mobile;
+  mobileSelect.add(option3);
+
+  // Payment History Dropdown
+  let option4 = document.createElement("option");
+  option4.value = s.name;
+  option4.textContent = s.name;
+  historySelect.add(option4);
+
+});
 
       studentSelect.addEventListener("change", () => {
         const selectedName = studentSelect.value;
@@ -676,7 +707,7 @@ ${remark ? `📝 *Remarks:* ${remark}` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━
 
-<escape>✅</escape> *PAYMENT STATUS: SUCCESSFUL*
+✅ *PAYMENT STATUS: SUCCESSFUL*
 
 We sincerely appreciate your trust in *${libraryName}*.
 
@@ -1474,13 +1505,14 @@ function addNewStudent() {
 
   // नए विद्यार्थी को चुनें
   document.getElementById("studentName").value = cleanName;
+document.getElementById("manageStudentSelect").value = cleanName;
   mobileSelect.value = cleanMobile;
 
   alert("नया विद्यार्थी सफलतापूर्वक जुड़ गया है।");
 } 
 
 function updateStudent() {
-  const oldName = document.getElementById("studentName").value;
+  const oldName = document.getElementById("manageStudentSelect").value;
 
   if (!oldName) {
     alert("पहले विद्यार्थी को Select करें।");
@@ -1637,36 +1669,89 @@ function showSection(sectionId) {
     selectedSection.style.display = "block";
   }
 
+  window.scrollTo(0, 0);
+
   closeSidebar();
 }
+// Add Customer Personal Bank Account
+window.addPaymentAccount = async function () {
+  try {
+    const accountName = prompt("Apne Bank Account ka naam likhiye:");
 
-// पहली बार Dashboard दिखाएँ
-// Dashboard Statistics
-function updateDashboardStats() {
+    if (!accountName || !accountName.trim()) {
+      return;
+    }
 
-  const students = window.studentList || [];
-  const payments = JSON.parse(localStorage.getItem("payments")) || {};
+    const user = window.firebaseAuth.currentUser;
 
-  let totalPayments = 0;
-  let totalIncome = 0;
+    if (!user) {
+      alert("Please login first.");
+      return;
+    }
 
-  Object.values(payments).forEach(studentPayments => {
-    studentPayments.forEach(payment => {
-      totalPayments++;
-      totalIncome += Number(payment.fees) || 0;
-    });
-  });
+    const accountRef = window.getCustomerDataRef()
+      .collection("settings")
+      .doc("paymentAccounts");
 
-  document.getElementById("totalStudents").textContent = students.length;
-  document.getElementById("totalPayments").textContent = totalPayments;
-  document.getElementById("totalIncome").textContent =
-    "₹" + totalIncome.toLocaleString("en-IN");
-}
+    const doc = await accountRef.get();
 
-window.addEventListener("DOMContentLoaded", function () {
-  updateDashboardStats();
-});
-showSection("dashboardSection"); 
+    let accounts = [];
+
+    if (doc.exists && Array.isArray(doc.data().accounts)) {
+      accounts = doc.data().accounts;
+    }
+
+    if (accounts.includes(accountName.trim())) {
+      alert("Ye account pehle se add hai.");
+      return;
+    }
+
+    accounts.push(accountName.trim());
+
+    await accountRef.set({
+      accounts: accounts
+    }, { merge: true });
+
+    await loadPaymentAccounts();
+
+    document.getElementById("account").value = accountName.trim();
+
+    alert("Account successfully add ho gaya!");
+
+  } catch (error) {
+    console.error("Account Add Error:", error);
+    alert("Account add nahi hua: " + error.message);
+  }
+};
+// Load Customer Personal Bank Accounts
+window.loadPaymentAccounts = async function () {
+  try {
+    const accountSelect = document.getElementById("account");
+
+    accountSelect.innerHTML =
+      '<option value="">-- Select Account --</option>';
+
+    const accountRef = window.getCustomerDataRef()
+      .collection("settings")
+      .doc("paymentAccounts");
+
+    const doc = await accountRef.get();
+
+    if (doc.exists && Array.isArray(doc.data().accounts)) {
+      doc.data().accounts.forEach(function (accountName) {
+        const option = document.createElement("option");
+        option.value = accountName;
+        option.textContent = accountName;
+        accountSelect.appendChild(option);
+      });
+    }
+
+  } catch (error) {
+    console.error("Account Load Error:", error);
+  }
+};
+
+
 </script>
   </main>
 </div>
