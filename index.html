@@ -590,6 +590,7 @@ window.addEventListener("wisdomCustomerReady", async function () {
 
 
   window.checkWisdomOldData();
+window.updateDashboardStats();
 
   try {
     await window.migrateWisdomStudents();
@@ -600,7 +601,6 @@ window.addEventListener("wisdomCustomerReady", async function () {
   }
 });
 // Check old customer data before migration
-window.checkWisdomOldData();
 window.checkWisdomOldData = function () {
   const students = window.studentList || [];
   const payments = JSON.parse(localStorage.getItem("payments") || "{}");
@@ -615,6 +615,41 @@ window.checkWisdomOldData = function () {
 
   console.log("Old Students:", students.length);
   console.log("Old Payments:", paymentCount);
+};
+// Update Dashboard Statistics
+window.updateDashboardStats = function () {
+
+  const students = window.studentList || [];
+  const allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
+
+  let totalPayments = 0;
+  let totalIncome = 0;
+
+  Object.values(allPayments).forEach(function (records) {
+
+    if (Array.isArray(records)) {
+
+      totalPayments += records.length;
+
+      records.forEach(function (payment) {
+        totalIncome += Number(
+          String(payment.fees || "0").replace(/[₹,\s]/g, "")
+        ) || 0;
+      });
+
+    }
+  });
+
+  document.getElementById("totalStudents").textContent =
+    students.length;
+
+  document.getElementById("totalPayments").textContent =
+    totalPayments;
+
+  document.getElementById("totalIncome").textContent =
+    "₹" + totalIncome.toLocaleString("en-IN");
 };
 
       const studentSelect = document.getElementById("studentName");
@@ -1344,13 +1379,14 @@ function openMonthPicker() {
 
 
 
+
 async function backupData() {
   try {
-    const allPayments = localStorage.getItem("payments");
-    if (!allPayments) {
-      alert("No data to backup.");
-      return;
-    }
+    const backup = {
+      payments: JSON.parse(localStorage.getItem("payments") || "{}"),
+      customStudents: JSON.parse(localStorage.getItem("customStudents") || "[]"),
+      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]")
+    };
 
     const fileHandle = await window.showSaveFilePicker({
       suggestedName: "student_payments_backup.json",
@@ -1361,17 +1397,20 @@ async function backupData() {
     });
 
     const writable = await fileHandle.createWritable();
-    await writable.write(allPayments);
+    await writable.write(JSON.stringify(backup, null, 2));
     await writable.close();
 
-    alert("✅ Backup saved successfully!");
+    alert("✅ Payments and Students Backup saved successfully!");
+
   } catch (err) {
-    if (err.name !== 'AbortError') {
-      alert("❌ Failed to save file.");
+    if (err.name !== "AbortError") {
+      alert("❌ Failed to save backup.");
       console.error(err);
     }
   }
 }
+
+
 
 async function restoreData() {
   try {
@@ -1386,18 +1425,36 @@ async function restoreData() {
     const text = await file.text();
     const json = JSON.parse(text);
 
-    if (confirm("Are you sure you want to restore this backup? This will overwrite current data.")) {
-      localStorage.setItem("payments", JSON.stringify(json));
-      alert("✅ Data restored successfully!");
-      showHistory(); // Refresh payment history if a student is selected
+    if (!confirm("Are you sure you want to restore this backup? This will overwrite current data.")) {
+      return;
     }
+
+    // New backup format: Payments + Students
+    if (
+      json &&
+      typeof json === "object" &&
+      Object.prototype.hasOwnProperty.call(json, "payments")
+    ) {
+      localStorage.setItem("payments", JSON.stringify(json.payments || {}));
+      localStorage.setItem("customStudents", JSON.stringify(json.customStudents || []));
+      localStorage.setItem("studentEdits", JSON.stringify(json.studentEdits || []));
+
+    } else {
+      // Old backup format: Payments only
+      localStorage.setItem("payments", JSON.stringify(json));
+    }
+
+    alert("✅ Backup restored successfully! Page will now refresh.");
+    window.location.reload();
+
   } catch (err) {
-    if (err.name !== 'AbortError') {
+    if (err.name !== "AbortError") {
       alert("❌ Failed to restore data.");
       console.error(err);
     }
   }
 }
+
 
 // Move focus to next input on Enter key (auto-click Save on last)
 document.addEventListener("keydown", function (e) {
