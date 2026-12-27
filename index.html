@@ -583,7 +583,11 @@ window.migrateWisdomStudents = async function () {
 // Customer login ke baad Firebase migration start hoga
 window.addEventListener("wisdomCustomerReady", async function () {
   console.log("Wisdom customer login successful.");
-await window.loadPaymentAccounts();
+
+  showSection('dashboardSection');
+
+  await window.loadPaymentAccounts();
+
 
   window.checkWisdomOldData();
 
@@ -596,6 +600,7 @@ await window.loadPaymentAccounts();
   }
 });
 // Check old customer data before migration
+window.checkWisdomOldData();
 window.checkWisdomOldData = function () {
   const students = window.studentList || [];
   const payments = JSON.parse(localStorage.getItem("payments") || "{}");
