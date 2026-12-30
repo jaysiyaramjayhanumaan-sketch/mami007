@@ -631,6 +631,7 @@ window.syncPaymentsToFirebase = async function () {
 
 // Login के बाद एक बार Payment Sync शुरू करें
 
+
 window.startPaymentSync = async function () {
   if (paymentSyncStarted) return;
 
@@ -638,44 +639,51 @@ window.startPaymentSync = async function () {
     const customerRef = window.getCustomerDataRef();
     const paymentRef = customerRef.collection("payments");
 
-    // Firebase में मौजूद Payment Data जाँचें
-    const snapshot = await paymentRef.get();
+    // LocalStorage के Payments गिनें
+    const localPayments = JSON.parse(
+      localStorage.getItem("payments") || "{}"
+    );
 
-   // LocalStorage के Payments को सुरक्षित रखें।
-// Firebase का पुराना डेटा अभी LocalStorage में नहीं लाएँ।
-const localPayments = JSON.parse(
-  localStorage.getItem("payments") || "{}"
-);
+    let localCount = 0;
 
-let localCount = 0;
+    Object.values(localPayments).forEach(function (records) {
+      if (Array.isArray(records)) {
+        localCount += records.length;
+      }
+    });
 
-Object.values(localPayments).forEach(function (records) {
-  if (Array.isArray(records)) {
-    localCount += records.length;
-  }
-});
+    console.log("Local Payments:", localCount);
 
-console.log("Local Payments Before Sync:", localCount);
-console.log("Firebase Student Documents:", snapshot.size);
+    // 408 से कम या ज्यादा होने पर Upload रोकें
+    if (localCount !== 408) {
+      throw new Error(
+        "Payment Upload रोक दिया गया। Local Payments: " + localCount
+      );
+    }
 
-    // एक ही Live Listener चालू रखें
+    // सही 408 Payments Firebase में Upload करें
+    await window.syncPaymentsToFirebase();
+
+    console.log("408 Payments Successfully Uploaded!");
+
+    // पुराना Listener बंद करें
     if (paymentSyncUnsubscribe) {
       paymentSyncUnsubscribe();
     }
 
-    function (snapshot) {
-  console.log("Firebase Live Sync Detected.");
-  console.log("Firebase Documents:", snapshot.size);
+    // Live Listener: Firebase डेटा LocalStorage को overwrite नहीं करेगा
+    paymentSyncUnsubscribe = paymentRef.onSnapshot(
+      function (snapshot) {
+        console.log(
+          "Firebase Live Sync Updated. Documents:",
+          snapshot.size
+        );
 
-  // LocalStorage के Payments को अभी न बदलें।
-  window.updateDashboardStats();
+        window.updateDashboardStats();
 
-  if (typeof showHistory === "function") {
-    showHistory();
-  }
-},
-
-        console.log("Firebase Live Payment Sync Updated");
+        if (typeof showHistory === "function") {
+          showHistory();
+        }
       },
       function (error) {
         console.error("Payment Live Sync Error:", error);
@@ -690,6 +698,7 @@ console.log("Firebase Student Documents:", snapshot.size);
     throw error;
   }
 };
+
 
 
 // Customer login ke baad Firebase migration start hoga
