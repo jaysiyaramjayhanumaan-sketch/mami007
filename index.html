@@ -553,116 +553,6 @@ window.getCustomerDataRef = function () {
     .collection("customerData")
     .doc(user.uid);
 };
-// -------- PAYMENT DATA FIREBASE SYNC --------
-
-let paymentSyncStarted = false;
-
-window.syncPaymentsToFirebase = async function () {
-  try {
-    const allPayments = JSON.parse(
-      localStorage.getItem("payments") || "{}"
-    );
-
-    const customerRef = window.getCustomerDataRef();
-
-    for (const [studentName, records] of Object.entries(allPayments)) {
-      const paymentId = encodeURIComponent(
-        studentName.trim().toLowerCase()
-      );
-
-      await customerRef
-        .collection("payments")
-        .doc(paymentId)
-        .set({
-          studentName: studentName,
-          records: records,
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-    }
-
-    console.log("Payments Firebase में सेव हो गए।");
-
-  } catch (error) {
-    console.error("Payment Firebase Save Error:", error);
-  }
-};
-
-window.startPaymentSync = async function () {
-  if (paymentSyncStarted) return;
-
-  paymentSyncStarted = true;
-
-  const customerRef = window.getCustomerDataRef();
-  const paymentRef = customerRef.collection("payments");
-
-  const snapshot = await paymentRef.get();
-
-const localPayments = JSON.parse(
-  localStorage.getItem("payments") || "{}"
-);
-
-const firebasePayments = {};
-
-snapshot.forEach(doc => {
-  const data = doc.data();
-  firebasePayments[data.studentName] = data.records || [];
-});
-
-// LocalStorage और Firebase के Payments मिलाएँ
-const mergedPayments = { ...firebasePayments };
-
-for (const [studentName, records] of Object.entries(localPayments)) {
-  if (!mergedPayments[studentName]) {
-    mergedPayments[studentName] = records;
-  } else {
-    const combinedRecords = [
-  ...mergedPayments[studentName],
-  ...records
-];
-
-mergedPayments[studentName] = [
-  ...new Map(
-    combinedRecords.map(record => [
-      JSON.stringify(record),
-      record
-    ])
-  ).values()
-];
-  }
-}
-
-// मिला हुआ डेटा LocalStorage में सुरक्षित करें
-localStorage.setItem(
-  "payments",
-  JSON.stringify(mergedPayments)
-);
-
-// मिला हुआ डेटा Firebase में भी सेव करें
-await window.syncPaymentsToFirebase();
-
-  // Firebase से Payment का Live Sync
-  paymentRef.onSnapshot(snapshot => {
-    if (snapshot.empty) return;
-
-    const payments = {};
-
-    snapshot.forEach(doc => {
-      const data = doc.data();
-      payments[data.studentName] = data.records || [];
-    });
-
-    localStorage.setItem("payments", JSON.stringify(payments));
-
-    window.updateDashboardStats();
-
-    if (typeof showHistory === "function") {
-      showHistory();
-    }
-
-  }, error => {
-    console.error("Payment Live Sync Error:", error);
-  });
-};
 // Save old students to Firebase
 window.migrateWisdomStudents = async function () {
   const students = window.studentList || [];
@@ -704,7 +594,6 @@ window.updateDashboardStats();
 
   try {
     await window.migrateWisdomStudents();
-await window.startPaymentSync();
     alert("Students Firebase में सफलतापूर्वक सेव हो गए!");
   } catch (error) {
     console.error("Student Migration Error:", error);
@@ -976,7 +865,6 @@ function hideShareButtons() {
   }
   allPayments[studentName].push(payment);
   localStorage.setItem("payments", JSON.stringify(allPayments));
-window.syncPaymentsToFirebase();
 
   // ✅ Save mobile and message before clearing form
   lastSavedMobile = mobileNumber;
@@ -1039,7 +927,6 @@ window.syncPaymentsToFirebase();
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent][selectedPaymentIndex] = updatedPayment;
       localStorage.setItem("payments", JSON.stringify(allPayments));
-window.syncPaymentsToFirebase();
 
       alert("Payment updated successfully!");
       cancelForm();
@@ -1057,7 +944,6 @@ window.syncPaymentsToFirebase();
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent].splice(selectedPaymentIndex, 1);
       localStorage.setItem("payments", JSON.stringify(allPayments));
-window.syncPaymentsToFirebase();
 
       alert("Payment deleted.");
       cancelForm();
@@ -1494,55 +1380,16 @@ function openMonthPicker() {
 
 
 
-
 async function backupData() {
   try {
-    const user = window.firebaseAuth.currentUser;
-
-    if (!user) {
-      alert("Please login first.");
-      return;
-    }
-
-    // Local Storage Data
     const backup = {
-      backupDate: new Date().toISOString(),
       payments: JSON.parse(localStorage.getItem("payments") || "{}"),
       customStudents: JSON.parse(localStorage.getItem("customStudents") || "[]"),
-      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]"),
-      students: window.studentList || [],
-      firebaseStudents: [],
-      bankAccounts: []
+      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]")
     };
 
-    // Firebase Students Backup
-    const customerRef = window.getCustomerDataRef();
-
-    const studentsSnapshot = await customerRef
-      .collection("students")
-      .get();
-
-    studentsSnapshot.forEach(function (doc) {
-      backup.firebaseStudents.push({
-        id: doc.id,
-        ...doc.data()
-      });
-    });
-
-    // Firebase Bank Accounts Backup
-    const accountRef = customerRef
-      .collection("settings")
-      .doc("paymentAccounts");
-
-    const accountDoc = await accountRef.get();
-
-    if (accountDoc.exists) {
-      backup.bankAccounts = accountDoc.data().accounts || [];
-    }
-
-    // Save JSON Backup File
     const fileHandle = await window.showSaveFilePicker({
-      suggestedName: "student_payments_full_backup.json",
+      suggestedName: "student_payments_backup.json",
       types: [{
         description: "JSON File",
         accept: { "application/json": [".json"] }
@@ -1550,32 +1397,23 @@ async function backupData() {
     });
 
     const writable = await fileHandle.createWritable();
-
     await writable.write(JSON.stringify(backup, null, 2));
     await writable.close();
 
-    alert("✅ Complete Backup saved successfully!");
+    alert("✅ Payments and Students Backup saved successfully!");
 
   } catch (err) {
     if (err.name !== "AbortError") {
-      alert("❌ Backup Failed: " + err.message);
-      console.error("Backup Error:", err);
+      alert("❌ Failed to save backup.");
+      console.error(err);
     }
   }
 }
 
 
 
-
 async function restoreData() {
   try {
-    const user = window.firebaseAuth.currentUser;
-
-    if (!user) {
-      alert("Please login first.");
-      return;
-    }
-
     const [fileHandle] = await window.showOpenFilePicker({
       types: [{
         description: "JSON File",
@@ -1584,82 +1422,35 @@ async function restoreData() {
     });
 
     const file = await fileHandle.getFile();
-    const json = JSON.parse(await file.text());
+    const text = await file.text();
+    const json = JSON.parse(text);
 
-    if (!json || typeof json !== "object") {
-      throw new Error("Invalid backup file.");
-    }
-
-    if (!confirm(
-      "Are you sure you want to restore this backup? Current payment and account data will be replaced."
-    )) {
+    if (!confirm("Are you sure you want to restore this backup? This will overwrite current data.")) {
       return;
     }
 
-    // Restore Local Storage
-    if (Object.prototype.hasOwnProperty.call(json, "payments")) {
-      localStorage.setItem(
-        "payments",
-        JSON.stringify(json.payments || {})
-      );
-await window.syncPaymentsToFirebase();
+    // New backup format: Payments + Students
+    if (
+      json &&
+      typeof json === "object" &&
+      Object.prototype.hasOwnProperty.call(json, "payments")
+    ) {
+      localStorage.setItem("payments", JSON.stringify(json.payments || {}));
+      localStorage.setItem("customStudents", JSON.stringify(json.customStudents || []));
+      localStorage.setItem("studentEdits", JSON.stringify(json.studentEdits || []));
 
-      localStorage.setItem(
-        "customStudents",
-        JSON.stringify(json.customStudents || [])
-      );
-
-      localStorage.setItem(
-        "studentEdits",
-        JSON.stringify(json.studentEdits || [])
-      );
     } else {
-      // Old backup format
+      // Old backup format: Payments only
       localStorage.setItem("payments", JSON.stringify(json));
-await window.syncPaymentsToFirebase();
     }
 
-    // Restore Firebase Data
-    const customerRef = window.getCustomerDataRef();
-
-    // Restore Students
-    if (Array.isArray(json.firebaseStudents)) {
-      const batch = window.firebaseDb.batch();
-
-      json.firebaseStudents.forEach(function(student) {
-        if (!student.id || !student.name) return;
-
-        const studentRef = customerRef
-          .collection("students")
-          .doc(student.id);
-
-        batch.set(studentRef, {
-          name: student.name,
-          mobile: student.mobile || "",
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-      });
-
-      await batch.commit();
-    }
-
-    // Restore Bank Accounts
-    if (Array.isArray(json.bankAccounts)) {
-      await customerRef
-        .collection("settings")
-        .doc("paymentAccounts")
-        .set({
-          accounts: json.bankAccounts
-        }, { merge: true });
-    }
-
-    alert("✅ Complete Backup Restored Successfully! Page will now refresh.");
+    alert("✅ Backup restored successfully! Page will now refresh.");
     window.location.reload();
 
   } catch (err) {
     if (err.name !== "AbortError") {
-      alert("❌ Restore Failed: " + err.message);
-      console.error("Restore Error:", err);
+      alert("❌ Failed to restore data.");
+      console.error(err);
     }
   }
 }
@@ -1885,7 +1676,6 @@ function updateStudent() {
   }
 
   localStorage.setItem("payments", JSON.stringify(allPayments));
-window.syncPaymentsToFirebase();
 
   // Update all three dropdowns
   ["studentName", "historyStudent"].forEach(id => {
