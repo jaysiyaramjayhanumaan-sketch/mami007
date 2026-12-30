@@ -584,6 +584,7 @@ window.migrateWisdomStudents = async function () {
 // ---------------- FIREBASE PAYMENT SYNC ----------------
 
 let paymentSyncStarted = false;
+let paymentSyncUnsubscribe = null;
 
 // Local payments को Firebase में सुरक्षित तरीके से सेव करें
 window.syncPaymentsToFirebase = async function () {
@@ -629,55 +630,67 @@ window.syncPaymentsToFirebase = async function () {
 
 
 // Login के बाद एक बार Payment Sync शुरू करें
+
 window.startPaymentSync = async function () {
   if (paymentSyncStarted) return;
 
-  const customerRef = window.getCustomerDataRef();
-  const paymentRef = customerRef.collection("payments");
+  try {
+    const customerRef = window.getCustomerDataRef();
+    const paymentRef = customerRef.collection("payments");
 
-  // पहले Firebase में पुराने Documents जाँचें
-  const snapshot = await paymentRef.get();
+    // Firebase में मौजूद Payment Data जाँचें
+    const snapshot = await paymentRef.get();
 
-  // Firebase खाली है तो Local के 408 Payments अपलोड करें
-  if (snapshot.empty) {
-    await window.syncPaymentsToFirebase();
-  } else {
-    // Firebase में डेटा है तो उसी को Local में लाएँ
-    const payments = {};
+   // LocalStorage के Payments को सुरक्षित रखें।
+// Firebase का पुराना डेटा अभी LocalStorage में नहीं लाएँ।
+const localPayments = JSON.parse(
+  localStorage.getItem("payments") || "{}"
+);
 
-    snapshot.forEach(function (doc) {
-      const data = doc.data();
-      payments[data.studentName] = data.records || [];
-    });
+let localCount = 0;
 
-    localStorage.setItem("payments", JSON.stringify(payments));
-    window.updateDashboardStats();
+Object.values(localPayments).forEach(function (records) {
+  if (Array.isArray(records)) {
+    localCount += records.length;
   }
+});
 
-  // अब Live Sync शुरू करें
-  paymentSyncStarted = true;
+console.log("Local Payments Before Sync:", localCount);
+console.log("Firebase Student Documents:", snapshot.size);
 
-  paymentRef.onSnapshot(function (snapshot) {
-    const payments = {};
-
-    snapshot.forEach(function (doc) {
-      const data = doc.data();
-      payments[data.studentName] = data.records || [];
-    });
-
-    localStorage.setItem("payments", JSON.stringify(payments));
-
-    window.updateDashboardStats();
-
-    if (typeof showHistory === "function") {
-      showHistory();
+    // एक ही Live Listener चालू रखें
+    if (paymentSyncUnsubscribe) {
+      paymentSyncUnsubscribe();
     }
 
-    console.log("Firebase Payments Updated");
-  }, function (error) {
-    console.error("Payment Live Sync Error:", error);
-  });
+    function (snapshot) {
+  console.log("Firebase Live Sync Detected.");
+  console.log("Firebase Documents:", snapshot.size);
+
+  // LocalStorage के Payments को अभी न बदलें।
+  window.updateDashboardStats();
+
+  if (typeof showHistory === "function") {
+    showHistory();
+  }
+},
+
+        console.log("Firebase Live Payment Sync Updated");
+      },
+      function (error) {
+        console.error("Payment Live Sync Error:", error);
+      }
+    );
+
+    paymentSyncStarted = true;
+
+  } catch (error) {
+    console.error("Payment Sync Start Error:", error);
+    paymentSyncStarted = false;
+    throw error;
+  }
 };
+
 
 // Customer login ke baad Firebase migration start hoga
 window.addEventListener("wisdomCustomerReady", async function () {
