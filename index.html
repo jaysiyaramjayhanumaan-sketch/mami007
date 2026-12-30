@@ -580,6 +580,105 @@ window.migrateWisdomStudents = async function () {
 
   console.log("Students saved to Firebase:", students.length);
 };
+
+// ---------------- FIREBASE PAYMENT SYNC ----------------
+
+let paymentSyncStarted = false;
+
+// Local payments को Firebase में सुरक्षित तरीके से सेव करें
+window.syncPaymentsToFirebase = async function () {
+  const customerRef = window.getCustomerDataRef();
+  const paymentRef = customerRef.collection("payments");
+
+  const allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
+
+  const entries = Object.entries(allPayments);
+  let batch = window.firebaseDb.batch();
+  let count = 0;
+
+  for (const [studentName, records] of entries) {
+    const paymentId = encodeURIComponent(
+      studentName.trim().toLowerCase()
+    );
+
+    const docRef = paymentRef.doc(paymentId);
+
+    batch.set(docRef, {
+      studentName: studentName,
+      records: records,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    count++;
+
+    if (count === 450) {
+      await batch.commit();
+      batch = window.firebaseDb.batch();
+      count = 0;
+    }
+  }
+
+  if (count > 0) {
+    await batch.commit();
+  }
+
+  console.log("Payments saved to Firebase:", entries.length);
+};
+
+
+// Login के बाद एक बार Payment Sync शुरू करें
+window.startPaymentSync = async function () {
+  if (paymentSyncStarted) return;
+
+  const customerRef = window.getCustomerDataRef();
+  const paymentRef = customerRef.collection("payments");
+
+  // पहले Firebase में पुराने Documents जाँचें
+  const snapshot = await paymentRef.get();
+
+  // Firebase खाली है तो Local के 408 Payments अपलोड करें
+  if (snapshot.empty) {
+    await window.syncPaymentsToFirebase();
+  } else {
+    // Firebase में डेटा है तो उसी को Local में लाएँ
+    const payments = {};
+
+    snapshot.forEach(function (doc) {
+      const data = doc.data();
+      payments[data.studentName] = data.records || [];
+    });
+
+    localStorage.setItem("payments", JSON.stringify(payments));
+    window.updateDashboardStats();
+  }
+
+  // अब Live Sync शुरू करें
+  paymentSyncStarted = true;
+
+  paymentRef.onSnapshot(function (snapshot) {
+    const payments = {};
+
+    snapshot.forEach(function (doc) {
+      const data = doc.data();
+      payments[data.studentName] = data.records || [];
+    });
+
+    localStorage.setItem("payments", JSON.stringify(payments));
+
+    window.updateDashboardStats();
+
+    if (typeof showHistory === "function") {
+      showHistory();
+    }
+
+    console.log("Firebase Payments Updated");
+  }, function (error) {
+    console.error("Payment Live Sync Error:", error);
+  });
+};
+
 // Customer login ke baad Firebase migration start hoga
 window.addEventListener("wisdomCustomerReady", async function () {
   console.log("Wisdom customer login successful.");
@@ -594,7 +693,10 @@ window.updateDashboardStats();
 
   try {
     await window.migrateWisdomStudents();
-    alert("Students Firebase में सफलतापूर्वक सेव हो गए!");
+
+await window.startPaymentSync();
+
+alert("Students और Payments Firebase में सेव हो गए!");
   } catch (error) {
     console.error("Student Migration Error:", error);
     alert("Students सेव नहीं हुए। Console में Error देखें।");
@@ -827,7 +929,7 @@ function hideShareButtons() {
 }
 
 
-   function savePayment() {
+   async function savePayment() {
   const studentName = document.getElementById("studentName").value;
   const mobileNumber = document.getElementById("mobileNumber").value;
   const seatNumber = document.getElementById("seatNumber").value;
@@ -865,6 +967,15 @@ function hideShareButtons() {
   }
   allPayments[studentName].push(payment);
   localStorage.setItem("payments", JSON.stringify(allPayments));
+  // Save payments to Firebase
+  let firebaseSaved = false;
+
+  try {
+    await window.syncPaymentsToFirebase();
+    firebaseSaved = true;
+  } catch (error) {
+    console.error("Firebase Payment Save Error:", error);
+  }
 
   // ✅ Save mobile and message before clearing form
   lastSavedMobile = mobileNumber;
@@ -887,7 +998,11 @@ function hideShareButtons() {
   // ✅ Clear form
   document.querySelectorAll(".form-container input, .form-container select").forEach(el => el.value = "");
 
-  alert("Payment saved successfully!");
+  alert(
+  firebaseSaved
+    ? "Payment saved successfully in Local and Firebase!"
+    : "Payment Local में सेव हो गया, लेकिन Firebase में सेव नहीं हुआ।"
+);
 }
 
 
@@ -905,7 +1020,7 @@ function hideShareButtons() {
       document.getElementById("remark").value = payment.remark;
     }
 
-    function editPayment() {
+    async function editPayment() {
       if (selectedStudent === null || selectedPaymentIndex === null) {
         alert("Select a payment from history to edit.");
         return;
@@ -927,13 +1042,20 @@ function hideShareButtons() {
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent][selectedPaymentIndex] = updatedPayment;
       localStorage.setItem("payments", JSON.stringify(allPayments));
+      try {
+        await window.syncPaymentsToFirebase();
+        alert("Payment updated successfully in Local and Firebase!");
+      } catch (error) {
+        console.error("Firebase Edit Error:", error);
+        alert("Local में बदलाव हुआ, लेकिन Firebase अपडेट नहीं हुआ।");
+      }
 
-      alert("Payment updated successfully!");
+     
       cancelForm();
       showHistory();
     }
 
-    function deletePayment() {
+    async function deletePayment() {
       if (selectedStudent === null || selectedPaymentIndex === null) {
         alert("Select a payment from history to delete.");
         return;
@@ -944,8 +1066,15 @@ function hideShareButtons() {
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent].splice(selectedPaymentIndex, 1);
       localStorage.setItem("payments", JSON.stringify(allPayments));
+      try {
+        await window.syncPaymentsToFirebase();
+        alert("Payment deleted successfully from Local and Firebase!");
+      } catch (error) {
+        console.error("Firebase Delete Error:", error);
+        alert("Local से Payment हट गया, लेकिन Firebase अपडेट नहीं हुआ।");
+      }
 
-      alert("Payment deleted.");
+      
       cancelForm();
       showHistory();
     }
