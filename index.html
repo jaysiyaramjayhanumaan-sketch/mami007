@@ -553,6 +553,84 @@ window.getCustomerDataRef = function () {
     .collection("customerData")
     .doc(user.uid);
 };
+// -------- PAYMENT DATA FIREBASE SYNC --------
+
+let paymentSyncStarted = false;
+
+window.syncPaymentsToFirebase = async function () {
+  try {
+    const allPayments = JSON.parse(
+      localStorage.getItem("payments") || "{}"
+    );
+
+    const customerRef = window.getCustomerDataRef();
+
+    for (const [studentName, records] of Object.entries(allPayments)) {
+      const paymentId = encodeURIComponent(
+        studentName.trim().toLowerCase()
+      );
+
+      await customerRef
+        .collection("payments")
+        .doc(paymentId)
+        .set({
+          studentName: studentName,
+          records: records,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+    }
+
+    console.log("Payments Firebase में सेव हो गए।");
+
+  } catch (error) {
+    console.error("Payment Firebase Save Error:", error);
+  }
+};
+
+window.startPaymentSync = async function () {
+  if (paymentSyncStarted) return;
+
+  paymentSyncStarted = true;
+
+  const customerRef = window.getCustomerDataRef();
+  const paymentRef = customerRef.collection("payments");
+
+  const snapshot = await paymentRef.get();
+
+  // पहली बार पुराने LocalStorage Payment को Firebase में भेजें
+  if (snapshot.empty) {
+    const oldPayments = JSON.parse(
+      localStorage.getItem("payments") || "{}"
+    );
+
+    if (Object.keys(oldPayments).length > 0) {
+      await window.syncPaymentsToFirebase();
+    }
+  }
+
+  // Firebase से Payment का Live Sync
+  paymentRef.onSnapshot(snapshot => {
+    if (snapshot.empty) return;
+
+    const payments = {};
+
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      payments[data.studentName] = data.records || [];
+    });
+
+    localStorage.setItem("payments", JSON.stringify(payments));
+
+    window.updateDashboardStats();
+
+    if (typeof showHistory === "function") {
+      showHistory();
+    }
+
+  }, error => {
+    console.error("Payment Live Sync Error:", error);
+  });
+};
 // Save old students to Firebase
 window.migrateWisdomStudents = async function () {
   const students = window.studentList || [];
@@ -594,6 +672,7 @@ window.updateDashboardStats();
 
   try {
     await window.migrateWisdomStudents();
+await window.startPaymentSync();
     alert("Students Firebase में सफलतापूर्वक सेव हो गए!");
   } catch (error) {
     console.error("Student Migration Error:", error);
@@ -865,6 +944,7 @@ function hideShareButtons() {
   }
   allPayments[studentName].push(payment);
   localStorage.setItem("payments", JSON.stringify(allPayments));
+window.syncPaymentsToFirebase();
 
   // ✅ Save mobile and message before clearing form
   lastSavedMobile = mobileNumber;
@@ -927,6 +1007,7 @@ function hideShareButtons() {
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent][selectedPaymentIndex] = updatedPayment;
       localStorage.setItem("payments", JSON.stringify(allPayments));
+window.syncPaymentsToFirebase();
 
       alert("Payment updated successfully!");
       cancelForm();
@@ -944,6 +1025,7 @@ function hideShareButtons() {
       let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
       allPayments[selectedStudent].splice(selectedPaymentIndex, 1);
       localStorage.setItem("payments", JSON.stringify(allPayments));
+window.syncPaymentsToFirebase();
 
       alert("Payment deleted.");
       cancelForm();
@@ -1488,6 +1570,7 @@ async function restoreData() {
         "payments",
         JSON.stringify(json.payments || {})
       );
+await window.syncPaymentsToFirebase();
 
       localStorage.setItem(
         "customStudents",
@@ -1501,6 +1584,7 @@ async function restoreData() {
     } else {
       // Old backup format
       localStorage.setItem("payments", JSON.stringify(json));
+await window.syncPaymentsToFirebase();
     }
 
     // Restore Firebase Data
@@ -1769,6 +1853,7 @@ function updateStudent() {
   }
 
   localStorage.setItem("payments", JSON.stringify(allPayments));
+window.syncPaymentsToFirebase();
 
   // Update all three dropdowns
   ["studentName", "historyStudent"].forEach(id => {
