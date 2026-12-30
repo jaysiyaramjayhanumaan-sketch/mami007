@@ -597,16 +597,48 @@ window.startPaymentSync = async function () {
 
   const snapshot = await paymentRef.get();
 
-  // पहली बार पुराने LocalStorage Payment को Firebase में भेजें
-  if (snapshot.empty) {
-    const oldPayments = JSON.parse(
-      localStorage.getItem("payments") || "{}"
-    );
+const localPayments = JSON.parse(
+  localStorage.getItem("payments") || "{}"
+);
 
-    if (Object.keys(oldPayments).length > 0) {
-      await window.syncPaymentsToFirebase();
-    }
+const firebasePayments = {};
+
+snapshot.forEach(doc => {
+  const data = doc.data();
+  firebasePayments[data.studentName] = data.records || [];
+});
+
+// LocalStorage और Firebase के Payments मिलाएँ
+const mergedPayments = { ...firebasePayments };
+
+for (const [studentName, records] of Object.entries(localPayments)) {
+  if (!mergedPayments[studentName]) {
+    mergedPayments[studentName] = records;
+  } else {
+    const combinedRecords = [
+  ...mergedPayments[studentName],
+  ...records
+];
+
+mergedPayments[studentName] = [
+  ...new Map(
+    combinedRecords.map(record => [
+      JSON.stringify(record),
+      record
+    ])
+  ).values()
+];
   }
+}
+
+// मिला हुआ डेटा LocalStorage में सुरक्षित करें
+localStorage.setItem(
+  "payments",
+  JSON.stringify(mergedPayments)
+);
+
+// मिला हुआ डेटा Firebase में भी सेव करें
+await window.syncPaymentsToFirebase();
 
   // Firebase से Payment का Live Sync
   paymentRef.onSnapshot(snapshot => {
