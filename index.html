@@ -1419,9 +1419,76 @@ window.fixSelectedPaymentConflicts = async function () {
   }
 };
 window.fixSelectedPaymentConflicts = async function () {
-  alert("Conflict Repair Function सही तरीके से Load हो गया है।");
-};
+  try {
+    if (!window.firebaseAuth?.currentUser) {
+      throw new Error("पहले Customer Login करें।");
+    }
 
+    const names = ["Shailendra Rawat", "Tanu Parmar"];
+
+    const localPayments = JSON.parse(
+      localStorage.getItem("payments") || "{}"
+    );
+
+    const paymentRef = window.getCustomerDataRef()
+      .collection("payments");
+
+    const updates = names.map(name => {
+      const key = Object.keys(localPayments).find(
+        k => k.trim().toLowerCase() === name.toLowerCase()
+      );
+
+      if (!key || !Array.isArray(localPayments[key])) {
+        throw new Error(name + " के Local Records नहीं मिले।");
+      }
+
+      return {
+        id: encodeURIComponent(name.trim().toLowerCase()),
+        name: key,
+        records: localPayments[key]
+      };
+    });
+
+    await window.firebaseDb.runTransaction(async transaction => {
+      const docs = [];
+
+      for (const item of updates) {
+        const ref = paymentRef.doc(item.id);
+        const doc = await transaction.get(ref);
+        docs.push({ ref, doc, item });
+      }
+
+      for (const entry of docs) {
+        const version = entry.doc.exists
+          ? (Number(entry.doc.data().version) || 1) + 1
+          : 1;
+
+        transaction.set(entry.ref, {
+          studentName: entry.item.name,
+          records: entry.item.records,
+          version,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+    });
+
+    window.paymentSyncStarted = false;
+    window.paymentSyncReady = false;
+    window.paymentVersions = {};
+
+    await window.startPaymentSync();
+
+    if (!window.paymentSyncReady) {
+      throw new Error("अन्य Conflict के कारण Live Sync शुरू नहीं हुआ।");
+    }
+
+    alert("Shailendra Rawat और Tanu Parmar के 12 Payment Records Firebase में अपडेट हो गए।");
+
+  } catch (error) {
+    console.error("Repair Error:", error);
+    alert("Repair Error: " + error.message);
+  }
+};
 
 
 
