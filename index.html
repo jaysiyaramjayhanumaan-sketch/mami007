@@ -1175,6 +1175,7 @@ window.startPaymentSync = async function () {
 
 
 // Customer login ke baad Firebase migration start hoga
+// Customer login के बाद Firebase Sync शुरू होगा
 window.addEventListener("wisdomCustomerReady", async function () {
   console.log("Wisdom customer login successful.");
 
@@ -1182,11 +1183,10 @@ window.addEventListener("wisdomCustomerReady", async function () {
 
   await window.loadPaymentAccounts();
 
-
   window.checkWisdomOldData();
-window.updateDashboardStats();
+  window.updateDashboardStats();
 
- try {
+  try {
     await window.startPaymentSync();
 
     if (!paymentSyncReady) {
@@ -1197,10 +1197,11 @@ window.updateDashboardStats();
 
     alert("Students और Payments Firebase से सफलतापूर्वक Sync हो गए!");
 
-} catch (error) {
-    console.error("Student Migration Error:", error);
+  } catch (error) {
+    console.error("Firebase Sync Error:", error);
     alert("Firebase Sync पूरा नहीं हुआ। Console में Error देखें।");
-}
+  }
+});
 
 if (!paymentSyncReady) {
   throw new Error(
@@ -1230,27 +1231,7 @@ window.checkWisdomOldData = function () {
   console.log("Old Students:", students.length);
   console.log("Old Payments:", paymentCount);
 };
-// Update Dashboard Statistics
-window.updateDashboardStats = function () {
 
-  const students = window.studentList || [];
-  const allPayments = JSON.parse(
-    localStorage.getItem("payments") || "{}"
-  );
-  const students = window.studentList || [];
-  const payments = JSON.parse(localStorage.getItem("payments") || "{}");
-
-  let paymentCount = 0;
-
-  Object.values(payments).forEach(function (records) {
-    if (Array.isArray(records)) {
-      paymentCount += records.length;
-    }
-  });
-
-  console.log("Old Students:", students.length);
-  console.log("Old Payments:", paymentCount);
-};
 // Update Dashboard Statistics
 window.updateDashboardStats = function () {
 
