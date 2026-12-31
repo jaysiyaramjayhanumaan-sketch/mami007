@@ -1203,18 +1203,7 @@ window.addEventListener("wisdomCustomerReady", async function () {
   }
 });
 
-if (!paymentSyncReady) {
-  throw new Error(
-    "Payment Conflict मिला है। Firebase Sync पूरा नहीं हुआ।"
-  );
-}
 
-alert("Students और Payments Firebase में सफलतापूर्वक Sync हो गए!");
-  } catch (error) {
-    console.error("Student Migration Error:", error);
-    alert("Students सेव नहीं हुए। Console में Error देखें।");
-  }
-});
 // Check old customer data before migration
 window.checkWisdomOldData = function () {
   const students = window.studentList || [];
