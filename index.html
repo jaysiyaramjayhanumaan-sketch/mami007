@@ -1171,6 +1171,14 @@ if (
 
     throw error;
   }
+window.paymentSyncStatus = function () {
+  return {
+    started: paymentSyncStarted,
+    ready: paymentSyncReady,
+    listener: !!paymentSyncUnsubscribe,
+    versions: Object.keys(paymentVersions).length
+  };
+};
 };
 
 // कंप्यूटर के Local Payments को Firebase में एक बार अपडेट करें
