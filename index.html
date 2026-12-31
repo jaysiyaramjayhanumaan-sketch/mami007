@@ -229,7 +229,7 @@ auth.onAuthStateChanged(async function (user) {
   </div>
 
 </section>
-  <h1>Student Payment Manager</h1>
+  
 
 <section id="studentSection" class="dashboard-section">
 
@@ -411,8 +411,6 @@ modeSelect.addEventListener("change", function() {
 </div>
 </section>
 
-  </div>
-
   <hr>
 
 
@@ -585,9 +583,17 @@ window.migrateWisdomStudents = async function () {
 
 let paymentSyncStarted = false;
 let paymentSyncUnsubscribe = null;
+// Payment Conflict Protection
+let paymentVersions = {};
+let paymentSyncReady = false;
 
 // Local payments को Firebase में सुरक्षित तरीके से सेव करें
+
 window.syncPaymentsToFirebase = async function () {
+  if (!paymentSyncReady) {
+    throw new Error("Payment Conflict Check पूरा नहीं हुआ। Sync रोक दिया गया।");
+  }
+
   const customerRef = window.getCustomerDataRef();
   const paymentRef = customerRef.collection("payments");
 
@@ -595,41 +601,361 @@ window.syncPaymentsToFirebase = async function () {
     localStorage.getItem("payments") || "{}"
   );
 
-  const entries = Object.entries(allPayments);
-  let batch = window.firebaseDb.batch();
-  let count = 0;
+  const paymentEntries = Object.entries(allPayments);
 
-  for (const [studentName, records] of entries) {
-    const paymentId = encodeURIComponent(
-      studentName.trim().toLowerCase()
-    );
+  // Firebase के सभी जरूरी रिकॉर्ड एक ही Transaction में जाँचेंगे।
+  const result = await window.firebaseDb.runTransaction(
+    async function (transaction) {
 
-    const docRef = paymentRef.doc(paymentId);
+      const checks = [];
 
-    batch.set(docRef, {
-      studentName: studentName,
-      records: records,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+      // पहले सभी रिकॉर्ड पढ़ें और जाँचें।
+      for (const [studentName, records] of paymentEntries) {
+        const paymentId = encodeURIComponent(
+          studentName.trim().toLowerCase()
+        );
 
-    count++;
+        const docRef = paymentRef.doc(paymentId);
+        const expected = paymentVersions[paymentId];
 
-    if (count === 450) {
-      await batch.commit();
-      batch = window.firebaseDb.batch();
-      count = 0;
+        const localRecords = JSON.stringify(records || []);
+
+        // पहले से सुरक्षित और बिना बदलाव वाला रिकॉर्ड Skip करें।
+        if (expected && localRecords === expected.records) {
+          continue;
+        }
+
+        const doc = await transaction.get(docRef);
+
+        if (expected) {
+          if (!doc.exists) {
+            throw new Error(
+              studentName + " का Firebase Payment हट गया है। Conflict!"
+            );
+          }
+
+          const data = doc.data();
+          const currentVersion = Number(data.version) || 1;
+          const currentRecords = JSON.stringify(data.records || []);
+
+          if (
+            currentVersion !== expected.version ||
+            currentRecords !== expected.records
+          ) {
+            throw new Error(
+              studentName +
+              " का Payment दूसरे डिवाइस पर बदल चुका है।"
+            );
+          }
+        } else if (doc.exists) {
+          throw new Error(
+            studentName +
+            " का Payment Firebase में पहले से मौजूद है। Conflict!"
+          );
+        }
+
+        checks.push({
+          paymentId,
+          docRef,
+          studentName,
+          records: records || [],
+          nextVersion: expected ? expected.version + 1 : 1
+        });
+      }
+
+      // सभी जाँच सफल होने के बाद ही लिखना शुरू करें।
+      for (const item of checks) {
+        transaction.set(item.docRef, {
+          studentName: item.studentName,
+          records: item.records,
+          version: item.nextVersion,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      return checks.map(item => ({
+        paymentId: item.paymentId,
+        version: item.nextVersion,
+        records: JSON.stringify(item.records)
+      }));
     }
+  );
+
+  // Transaction सफल होने के बाद ही Version अपडेट करें।
+  for (const item of result) {
+    paymentVersions[item.paymentId] = {
+      version: item.version,
+      records: item.records
+    };
   }
 
-  if (count > 0) {
-    await batch.commit();
+  console.log("Payments safely synced with conflict protection.");
+};
+
+window.updateStudentAndPaymentInFirebase = async function (
+  oldName,
+  newName,
+  newMobile,
+  records
+) {
+  if (!paymentSyncReady) {
+    throw new Error("Payment Conflict Check पूरा नहीं हुआ।");
   }
 
-  console.log("Payments saved to Firebase:", entries.length);
+  const customerRef = window.getCustomerDataRef();
+
+  const studentRef = customerRef.collection("students");
+  const paymentRef = customerRef.collection("payments");
+
+  const oldId = encodeURIComponent(oldName.trim().toLowerCase());
+  const newId = encodeURIComponent(newName.trim().toLowerCase());
+
+  const oldStudentDoc = studentRef.doc(oldId);
+  const newStudentDoc = studentRef.doc(newId);
+
+  const oldPaymentDoc = paymentRef.doc(oldId);
+  const newPaymentDoc = paymentRef.doc(newId);
+
+  const oldExpected = paymentVersions[oldId];
+  const newExpected = paymentVersions[newId];
+
+  const result = await window.firebaseDb.runTransaction(
+    async function (transaction) {
+
+      // पहले सभी पुराने और नए रिकॉर्ड पढ़ें
+      const oldStudent = await transaction.get(oldStudentDoc);
+
+      if (!oldStudent.exists) {
+        throw new Error("पुराना Student Firebase में नहीं मिला।");
+      }
+
+      let newStudent = oldStudent;
+      let oldPayment = await transaction.get(oldPaymentDoc);
+      let newPayment = oldPayment;
+
+      if (oldId !== newId) {
+        newStudent = await transaction.get(newStudentDoc);
+        newPayment = await transaction.get(newPaymentDoc);
+
+        if (newStudent.exists) {
+          throw new Error("इस नाम का Student Firebase में पहले से मौजूद है।");
+        }
+      }
+
+      // पुराने Payment का Conflict Check
+      if (oldExpected) {
+        if (!oldPayment.exists) {
+          throw new Error("पुराना Firebase Payment नहीं मिला।");
+        }
+
+        const data = oldPayment.data();
+
+        if (
+          (Number(data.version) || 1) !== oldExpected.version ||
+          JSON.stringify(data.records || []) !== oldExpected.records
+        ) {
+          throw new Error("दूसरे डिवाइस पर पुराना Payment बदल चुका है।");
+        }
+      } else if (oldPayment.exists) {
+        throw new Error("पुराने Payment का Version उपलब्ध नहीं है।");
+      }
+
+      // नए नाम के Payment का Conflict Check
+      if (oldId !== newId) {
+        if (newExpected) {
+          if (!newPayment.exists) {
+            throw new Error("नए नाम का Firebase Payment नहीं मिला।");
+          }
+
+          const data = newPayment.data();
+
+          if (
+            (Number(data.version) || 1) !== newExpected.version ||
+            JSON.stringify(data.records || []) !== newExpected.records
+          ) {
+            throw new Error("नए नाम का Payment दूसरे डिवाइस पर बदल चुका है।");
+          }
+        } else if (newPayment.exists) {
+          throw new Error("नए नाम का Payment Firebase में पहले से मौजूद है।");
+        }
+      }
+
+      const paymentRecords = records || [];
+
+      // Student अपडेट
+      transaction.set(newStudentDoc, {
+        name: newName,
+        mobile: newMobile,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      if (oldId !== newId) {
+        transaction.delete(oldStudentDoc);
+      }
+
+      // Payment अपडेट
+      const currentPaymentExists =
+        oldId === newId ? oldPayment.exists : newPayment.exists;
+
+      const currentExpected =
+        oldId === newId ? oldExpected : newExpected;
+
+      if (paymentRecords.length > 0 || currentPaymentExists) {
+        const nextVersion = currentExpected
+          ? currentExpected.version + 1
+          : 1;
+
+        transaction.set(newPaymentDoc, {
+          studentName: newName,
+          records: paymentRecords,
+          version: nextVersion,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      if (oldId !== newId && oldPayment.exists) {
+        transaction.delete(oldPaymentDoc);
+      }
+
+      return {
+        oldId,
+        newId,
+        version: currentExpected
+          ? currentExpected.version + 1
+          : 1,
+        records: JSON.stringify(paymentRecords),
+        paymentSaved: paymentRecords.length > 0 || currentPaymentExists
+      };
+    }
+  );
+
+  delete paymentVersions[result.oldId];
+
+  if (result.paymentSaved) {
+    paymentVersions[result.newId] = {
+      version: result.version,
+      records: result.records
+    };
+  }
+
+  console.log("Student और Payment एक Transaction में अपडेट हुए।");
 };
 
 
+
+window.renamePaymentInFirebase = async function (oldName, newName, records) {
+  if (!paymentSyncReady) {
+    throw new Error("Payment Conflict Check पूरा नहीं हुआ।");
+  }
+
+  const paymentRef = window.getCustomerDataRef().collection("payments");
+
+  const oldId = encodeURIComponent(oldName.trim().toLowerCase());
+  const newId = encodeURIComponent(newName.trim().toLowerCase());
+
+  const oldDocRef = paymentRef.doc(oldId);
+  const newDocRef = paymentRef.doc(newId);
+
+  const oldExpected = paymentVersions[oldId];
+  const newExpected = paymentVersions[newId];
+
+  if (!oldExpected) {
+    throw new Error("पुराने Payment का Version उपलब्ध नहीं है।");
+  }
+
+  const result = await window.firebaseDb.runTransaction(
+    async function (transaction) {
+
+      const oldDoc = await transaction.get(oldDocRef);
+
+      if (!oldDoc.exists) {
+        throw new Error("पुराना Firebase Payment नहीं मिला।");
+      }
+
+      const oldData = oldDoc.data();
+
+      if (
+        (Number(oldData.version) || 1) !== oldExpected.version ||
+        JSON.stringify(oldData.records || []) !== oldExpected.records
+      ) {
+        throw new Error("दूसरे डिवाइस पर पुराना Payment बदल चुका है।");
+      }
+
+      // नाम समान है, केवल मोबाइल या रिकॉर्ड अपडेट हो रहे हैं।
+      if (oldId === newId) {
+        const nextVersion = oldExpected.version + 1;
+
+        transaction.set(oldDocRef, {
+          studentName: newName,
+          records: records || [],
+          version: nextVersion,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        return {
+          oldId: oldId,
+          newId: newId,
+          newVersion: nextVersion,
+          records: JSON.stringify(records || [])
+        };
+      }
+
+      // नया नाम पहले से Firebase में है या नहीं, जाँचें।
+      const newDoc = await transaction.get(newDocRef);
+
+      if (newDoc.exists) {
+        if (!newExpected) {
+          throw new Error("नए नाम का Payment पहले से Firebase में मौजूद है।");
+        }
+
+        const newData = newDoc.data();
+
+        if (
+          (Number(newData.version) || 1) !== newExpected.version ||
+          JSON.stringify(newData.records || []) !== newExpected.records
+        ) {
+          throw new Error("नए नाम का Payment दूसरे डिवाइस पर बदल चुका है।");
+        }
+      } else if (newExpected) {
+        throw new Error("नए नाम का Firebase रिकॉर्ड उपलब्ध नहीं है।");
+      }
+
+      const nextVersion = newDoc.exists
+        ? newExpected.version + 1
+        : 1;
+
+      transaction.set(newDocRef, {
+        studentName: newName,
+        records: records || [],
+        version: nextVersion,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      transaction.delete(oldDocRef);
+
+      return {
+        oldId: oldId,
+        newId: newId,
+        newVersion: nextVersion,
+        records: JSON.stringify(records || [])
+      };
+    }
+  );
+
+  delete paymentVersions[result.oldId];
+
+  paymentVersions[result.newId] = {
+    version: result.newVersion,
+    records: result.records
+  };
+
+  console.log("Student Payment successfully updated in Firebase.");
+};
+
+
+
 // Login के बाद एक बार Payment Sync शुरू करें
+
 
 
 window.startPaymentSync = async function () {
@@ -638,66 +964,213 @@ window.startPaymentSync = async function () {
   try {
     const customerRef = window.getCustomerDataRef();
     const paymentRef = customerRef.collection("payments");
+    const studentRef = customerRef.collection("students");
 
-    // LocalStorage के Payments गिनें
     const localPayments = JSON.parse(
       localStorage.getItem("payments") || "{}"
     );
 
-    let localCount = 0;
+    const snapshot = await paymentRef.get();
 
-    Object.values(localPayments).forEach(function (records) {
-      if (Array.isArray(records)) {
-        localCount += records.length;
+    paymentVersions = {};
+
+    const conflicts = [];
+    const remoteIds = new Set();
+
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      const studentName = data.studentName || "";
+      const remoteRecords = data.records || [];
+
+      remoteIds.add(doc.id);
+
+      const localKey = Object.keys(localPayments).find(
+        name =>
+          encodeURIComponent(name.trim().toLowerCase()) === doc.id
+      );
+
+      const localRecords = localKey
+        ? localPayments[localKey]
+        : [];
+
+      if (
+        JSON.stringify(localRecords) !==
+        JSON.stringify(remoteRecords)
+      ) {
+        conflicts.push(studentName);
+      }
+
+      paymentVersions[doc.id] = {
+        version: Number(data.version) || 1,
+        records: JSON.stringify(remoteRecords)
+      };
+    });
+
+    // Local में मौजूद लेकिन Firebase में नहीं मौजूद Payment भी जाँचें।
+    Object.entries(localPayments).forEach(([name, records]) => {
+      const id = encodeURIComponent(name.trim().toLowerCase());
+
+      if (
+        Array.isArray(records) &&
+        records.length > 0 &&
+        !remoteIds.has(id)
+      ) {
+        conflicts.push(name);
       }
     });
 
-    console.log("Local Payments:", localCount);
+    if (conflicts.length > 0) {
+      paymentSyncReady = false;
 
-    // 408 से कम या ज्यादा होने पर Upload रोकें
-    if (localCount !== 408) {
-      throw new Error(
-        "Payment Upload रोक दिया गया। Local Payments: " + localCount
+      alert(
+        "Payment Conflict मिला है। Sync रोक दिया गया है।\n\n" +
+        conflicts.slice(0, 15).join(", ")
       );
+
+      return;
     }
 
-    // सही 408 Payments Firebase में Upload करें
-    await window.syncPaymentsToFirebase();
-
-    console.log("408 Payments Successfully Uploaded!");
-
-    // पुराना Listener बंद करें
+    // पुराने Listeners बंद करें।
     if (paymentSyncUnsubscribe) {
       paymentSyncUnsubscribe();
     }
 
-    // Live Listener: Firebase डेटा LocalStorage को overwrite नहीं करेगा
+    if (window.studentSyncUnsubscribe) {
+      window.studentSyncUnsubscribe();
+    }
+
+    // Firebase Payments में बदलाव आने पर LocalStorage अपडेट करें।
     paymentSyncUnsubscribe = paymentRef.onSnapshot(
-      function (snapshot) {
-        console.log(
-          "Firebase Live Sync Updated. Documents:",
-          snapshot.size
+      snapshot => {
+        const remotePayments = {};
+        const newVersions = {};
+
+        snapshot.forEach(doc => {
+          const data = doc.data();
+
+          if (!data.studentName) return;
+
+          remotePayments[data.studentName] =
+            Array.isArray(data.records) ? data.records : [];
+
+          newVersions[doc.id] = {
+            version: Number(data.version) || 1,
+            records: JSON.stringify(data.records || [])
+          };
+        });
+
+        localStorage.setItem(
+          "payments",
+          JSON.stringify(remotePayments)
         );
+
+        paymentVersions = newVersions;
 
         window.updateDashboardStats();
 
         if (typeof showHistory === "function") {
           showHistory();
         }
+
+        console.log("Payment Live Sync Updated.");
       },
-      function (error) {
+      error => {
         console.error("Payment Live Sync Error:", error);
       }
     );
 
+    // Firebase Students में बदलाव आने पर Student List अपडेट करें।
+    window.studentSyncUnsubscribe = studentRef.onSnapshot(
+      snapshot => {
+        const remoteStudents = [];
+
+        snapshot.forEach(doc => {
+          const data = doc.data();
+
+          if (data.name) {
+            remoteStudents.push({
+              name: data.name,
+              mobile: data.mobile || ""
+            });
+          }
+        });
+
+        if (remoteStudents.length > 0) {
+          window.studentList = remoteStudents;
+
+          const dropdownIds = [
+            "manageStudentSelect",
+            "studentName",
+            "historyStudent"
+          ];
+
+          dropdownIds.forEach(id => {
+            const select = document.getElementById(id);
+            if (!select) return;
+
+            const previousValue = select.value;
+
+            select.innerHTML = "";
+
+            const firstOption = document.createElement("option");
+            firstOption.value = "";
+            firstOption.textContent = "-- Select Student --";
+            select.appendChild(firstOption);
+
+            remoteStudents.forEach(student => {
+              const option = document.createElement("option");
+              option.value = student.name;
+              option.textContent = student.name;
+              select.appendChild(option);
+            });
+
+            select.value = previousValue;
+          });
+
+          const mobileSelect = document.getElementById("mobileNumber");
+
+          if (mobileSelect) {
+            const previousMobile = mobileSelect.value;
+            mobileSelect.innerHTML =
+              '<option value="">-- Select Mobile --</option>';
+
+            remoteStudents.forEach(student => {
+              if (!student.mobile) return;
+
+              const option = document.createElement("option");
+              option.value = student.mobile;
+              option.textContent = student.mobile;
+              mobileSelect.appendChild(option);
+            });
+
+            mobileSelect.value = previousMobile;
+          }
+
+          window.updateDashboardStats();
+        }
+
+        console.log("Student Live Sync Updated.");
+      },
+      error => {
+        console.error("Student Live Sync Error:", error);
+      }
+    );
+
+    paymentSyncReady = true;
     paymentSyncStarted = true;
+
+    console.log("Payment and Student Live Sync Started.");
 
   } catch (error) {
     console.error("Payment Sync Start Error:", error);
+
     paymentSyncStarted = false;
+    paymentSyncReady = false;
+
     throw error;
   }
 };
+
 
 
 
@@ -713,12 +1186,29 @@ window.addEventListener("wisdomCustomerReady", async function () {
   window.checkWisdomOldData();
 window.updateDashboardStats();
 
-  try {
-    await window.migrateWisdomStudents();
+ try {
+    await window.startPaymentSync();
 
-await window.startPaymentSync();
+    if (!paymentSyncReady) {
+      throw new Error(
+        "Payment Conflict मिला है। Firebase Sync पूरा नहीं हुआ।"
+      );
+    }
 
-alert("Students और Payments Firebase में सेव हो गए!");
+    alert("Students और Payments Firebase से सफलतापूर्वक Sync हो गए!");
+
+} catch (error) {
+    console.error("Student Migration Error:", error);
+    alert("Firebase Sync पूरा नहीं हुआ। Console में Error देखें।");
+}
+
+if (!paymentSyncReady) {
+  throw new Error(
+    "Payment Conflict मिला है। Firebase Sync पूरा नहीं हुआ।"
+  );
+}
+
+alert("Students और Payments Firebase में सफलतापूर्वक Sync हो गए!");
   } catch (error) {
     console.error("Student Migration Error:", error);
     alert("Students सेव नहीं हुए। Console में Error देखें।");
@@ -983,20 +1473,44 @@ function hideShareButtons() {
 };
 
 
-  let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
+   let allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
+
+  const oldPayments = JSON.stringify(allPayments);
+
   if (!allPayments[studentName]) {
     allPayments[studentName] = [];
   }
+
   allPayments[studentName].push(payment);
-  localStorage.setItem("payments", JSON.stringify(allPayments));
-  // Save payments to Firebase
+
   let firebaseSaved = false;
 
   try {
+    localStorage.setItem(
+      "payments",
+      JSON.stringify(allPayments)
+    );
+
     await window.syncPaymentsToFirebase();
+
     firebaseSaved = true;
+
   } catch (error) {
+    // Firebase में Conflict आने पर पुराना डेटा वापस रखें
+    localStorage.setItem("payments", oldPayments);
+
     console.error("Firebase Payment Save Error:", error);
+
+    alert(
+      "Payment Conflict मिला है!\n\n" +
+      "Payment सेव नहीं हुआ।\n" +
+      "पुराना डेटा सुरक्षित रखा गया है।\n\n" +
+      error.message
+    );
+
+    return;
   }
 
   // ✅ Save mobile and message before clearing form
@@ -1042,64 +1556,118 @@ function hideShareButtons() {
       document.getElementById("remark").value = payment.remark;
     }
 
-    async function editPayment() {
-      if (selectedStudent === null || selectedPaymentIndex === null) {
-        alert("Select a payment from history to edit.");
-        return;
-      }
+  async function editPayment() {
+  if (selectedStudent === null || selectedPaymentIndex === null) {
+    alert("Select a payment from history to edit.");
+    return;
+  }
 
-      const updatedPayment = {
-        seatNumber: document.getElementById("seatNumber").value,
-        mobileNumber: document.getElementById("mobileNumber").value,
-        startDate: document.getElementById("startDate").value,
-        admissionMonth: document.getElementById("month").value,
-        dueDate: document.getElementById("dueDate").value,
-        fees: document.getElementById("fees").value,
-        paymentDate: document.getElementById("paymentDate").value,
-        mode: document.getElementById("mode").value,
-        account: document.getElementById("account").value,
-        remark: document.getElementById("remark").value
-      };
+  const updatedPayment = {
+    seatNumber: document.getElementById("seatNumber").value,
+    mobileNumber: document.getElementById("mobileNumber").value,
+    startDate: document.getElementById("startDate").value,
+    admissionMonth: document.getElementById("month").value,
+    dueDate: document.getElementById("dueDate").value,
+    fees: document.getElementById("fees").value,
+    paymentDate: document.getElementById("paymentDate").value,
+    mode: document.getElementById("mode").value,
+    account: document.getElementById("account").value,
+    remark: document.getElementById("remark").value
+  };
 
-      let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
-      allPayments[selectedStudent][selectedPaymentIndex] = updatedPayment;
-      localStorage.setItem("payments", JSON.stringify(allPayments));
-      try {
-        await window.syncPaymentsToFirebase();
-        alert("Payment updated successfully in Local and Firebase!");
-      } catch (error) {
-        console.error("Firebase Edit Error:", error);
-        alert("Local में बदलाव हुआ, लेकिन Firebase अपडेट नहीं हुआ।");
-      }
+  let allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
 
-     
-      cancelForm();
-      showHistory();
-    }
+  const oldPayments = JSON.stringify(allPayments);
 
-    async function deletePayment() {
-      if (selectedStudent === null || selectedPaymentIndex === null) {
-        alert("Select a payment from history to delete.");
-        return;
-      }
+  if (
+    !allPayments[selectedStudent] ||
+    !allPayments[selectedStudent][selectedPaymentIndex]
+  ) {
+    alert("Payment नहीं मिला।");
+    return;
+  }
 
-      if (!confirm("Are you sure you want to delete this payment?")) return;
+  allPayments[selectedStudent][selectedPaymentIndex] = updatedPayment;
 
-      let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
-      allPayments[selectedStudent].splice(selectedPaymentIndex, 1);
-      localStorage.setItem("payments", JSON.stringify(allPayments));
-      try {
-        await window.syncPaymentsToFirebase();
-        alert("Payment deleted successfully from Local and Firebase!");
-      } catch (error) {
-        console.error("Firebase Delete Error:", error);
-        alert("Local से Payment हट गया, लेकिन Firebase अपडेट नहीं हुआ।");
-      }
+  try {
+    localStorage.setItem(
+      "payments",
+      JSON.stringify(allPayments)
+    );
 
-      
-      cancelForm();
-      showHistory();
-    }
+    await window.syncPaymentsToFirebase();
+
+    alert("Payment updated successfully in Local and Firebase!");
+
+  } catch (error) {
+    localStorage.setItem("payments", oldPayments);
+
+    console.error("Firebase Edit Error:", error);
+
+    alert(
+      "Payment Conflict मिला!\nपुराना डेटा सुरक्षित रखा गया है।\n\n" +
+      error.message
+    );
+
+    return;
+  }
+
+  cancelForm();
+  showHistory();
+}
+
+ async function deletePayment() {
+  if (selectedStudent === null || selectedPaymentIndex === null) {
+    alert("Select a payment from history to delete.");
+    return;
+  }
+
+  if (!confirm("Are you sure you want to delete this payment?")) return;
+
+  let allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
+
+  const oldPayments = JSON.stringify(allPayments);
+
+  if (
+    !allPayments[selectedStudent] ||
+    !allPayments[selectedStudent][selectedPaymentIndex]
+  ) {
+    alert("Payment नहीं मिला।");
+    return;
+  }
+
+  allPayments[selectedStudent].splice(selectedPaymentIndex, 1);
+
+  try {
+    localStorage.setItem(
+      "payments",
+      JSON.stringify(allPayments)
+    );
+
+    await window.syncPaymentsToFirebase();
+
+    alert("Payment deleted successfully from Local and Firebase!");
+
+  } catch (error) {
+    localStorage.setItem("payments", oldPayments);
+
+    console.error("Firebase Delete Error:", error);
+
+    alert(
+      "Payment Conflict मिला!\nपुराना डेटा सुरक्षित रखा गया है।\n\n" +
+      error.message
+    );
+
+    return;
+  }
+
+  cancelForm();
+  showHistory();
+}
 
     function cancelForm() {
       selectedStudent = null;
@@ -1531,16 +2099,56 @@ function openMonthPicker() {
 
 
 
+
 async function backupData() {
   try {
+    const user = window.firebaseAuth.currentUser;
+
+    if (!user) {
+      alert("पहले Login करें।");
+      return;
+    }
+
+    const accountRef = window.getCustomerDataRef()
+      .collection("settings")
+      .doc("paymentAccounts");
+
+    const accountDoc = await accountRef.get();
+
     const backup = {
-      payments: JSON.parse(localStorage.getItem("payments") || "{}"),
-      customStudents: JSON.parse(localStorage.getItem("customStudents") || "[]"),
-      studentEdits: JSON.parse(localStorage.getItem("studentEdits") || "[]")
+      backupDate: new Date().toISOString(),
+
+      payments: JSON.parse(
+        localStorage.getItem("payments") || "{}"
+      ),
+
+      customStudents: JSON.parse(
+        localStorage.getItem("customStudents") || "[]"
+      ),
+
+      studentEdits: JSON.parse(
+        localStorage.getItem("studentEdits") || "[]"
+      ),
+
+      studentList: window.studentList || [],
+
+      seats: JSON.parse(
+        localStorage.getItem("seats") || "null"
+      ),
+
+      admissionHistory: JSON.parse(
+        localStorage.getItem("admissionHistory") || "[]"
+      ),
+
+      paymentAccounts:
+        accountDoc.exists &&
+        Array.isArray(accountDoc.data().accounts)
+          ? accountDoc.data().accounts
+          : []
     };
 
     const fileHandle = await window.showSaveFilePicker({
-      suggestedName: "student_payments_backup.json",
+      suggestedName: "Wisdom-Library-Complete-Backup.json",
       types: [{
         description: "JSON File",
         accept: { "application/json": [".json"] }
@@ -1548,23 +2156,38 @@ async function backupData() {
     });
 
     const writable = await fileHandle.createWritable();
-    await writable.write(JSON.stringify(backup, null, 2));
+
+    await writable.write(
+      JSON.stringify(backup, null, 2)
+    );
+
     await writable.close();
 
-    alert("✅ Payments and Students Backup saved successfully!");
+    alert("पूरा Backup सफलतापूर्वक सेव हो गया है।");
 
-  } catch (err) {
-    if (err.name !== "AbortError") {
-      alert("❌ Failed to save backup.");
-      console.error(err);
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      console.error("Backup Error:", error);
+      alert("Backup नहीं बन पाया: " + error.message);
     }
   }
 }
 
 
-
 async function restoreData() {
   try {
+    const user = window.firebaseAuth.currentUser;
+
+    if (!user) {
+      alert("पहले Login करें।");
+      return;
+    }
+
+    if (!paymentSyncReady) {
+      alert("Firebase Sync तैयार नहीं है। Restore नहीं किया गया।");
+      return;
+    }
+
     const [fileHandle] = await window.showOpenFilePicker({
       types: [{
         description: "JSON File",
@@ -1573,38 +2196,184 @@ async function restoreData() {
     });
 
     const file = await fileHandle.getFile();
-    const text = await file.text();
-    const json = JSON.parse(text);
+    const fileText = await file.text();
+    const json = JSON.parse(fileText);
 
-    if (!confirm("Are you sure you want to restore this backup? This will overwrite current data.")) {
-      return;
-    }
-
-    // New backup format: Payments + Students
     if (
-      json &&
-      typeof json === "object" &&
-      Object.prototype.hasOwnProperty.call(json, "payments")
+      !json ||
+      typeof json !== "object" ||
+      !json.payments ||
+      typeof json.payments !== "object"
     ) {
-      localStorage.setItem("payments", JSON.stringify(json.payments || {}));
-      localStorage.setItem("customStudents", JSON.stringify(json.customStudents || []));
-      localStorage.setItem("studentEdits", JSON.stringify(json.studentEdits || []));
-
-    } else {
-      // Old backup format: Payments only
-      localStorage.setItem("payments", JSON.stringify(json));
+      throw new Error("Backup File सही नहीं है।");
     }
 
-    alert("✅ Backup restored successfully! Page will now refresh.");
+    const confirmed = confirm(
+      "क्या आप यह Backup Restore करना चाहते हैं?\n\n" +
+      "इससे Firebase और इस डिवाइस का Payment तथा Student डेटा " +
+      "Backup के अनुसार बदल जाएगा।"
+    );
+
+    if (!confirmed) return;
+
+    const customerRef = window.getCustomerDataRef();
+
+    const paymentRef = customerRef.collection("payments");
+    const studentRef = customerRef.collection("students");
+
+    const remotePayments = await paymentRef.get();
+
+    const paymentOperations = [];
+
+    Object.entries(json.payments).forEach(([name, records]) => {
+      const id = encodeURIComponent(name.trim().toLowerCase());
+
+      const oldDoc = remotePayments.docs.find(d => d.id === id);
+
+      const version = oldDoc
+        ? (Number(oldDoc.data().version) || 1) + 1
+        : 1;
+
+      paymentOperations.push({
+        type: "set",
+        ref: paymentRef.doc(id),
+        data: {
+          studentName: name,
+          records: Array.isArray(records) ? records : [],
+          version,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }
+      });
+    });
+
+    const backupPaymentIds = new Set(
+      Object.keys(json.payments).map(name =>
+        encodeURIComponent(name.trim().toLowerCase())
+      )
+    );
+
+    remotePayments.forEach(doc => {
+      if (!backupPaymentIds.has(doc.id)) {
+        paymentOperations.push({
+          type: "delete",
+          ref: doc.ref
+        });
+      }
+    });
+
+    // Firestore Batch में 450 Operations तक एक साथ भेजें।
+    for (let i = 0; i < paymentOperations.length; i += 450) {
+      const batch = window.firebaseDb.batch();
+
+      paymentOperations.slice(i, i + 450).forEach(item => {
+        if (item.type === "set") {
+          batch.set(item.ref, item.data);
+        } else {
+          batch.delete(item.ref);
+        }
+      });
+
+      await batch.commit();
+    }
+
+    // Student Backup को Firebase में सेव करें।
+    const backupStudents = Array.isArray(json.studentList)
+      ? json.studentList
+      : [];
+
+    const studentOperations = [];
+
+    backupStudents.forEach(student => {
+      if (!student.name) return;
+
+      const id = encodeURIComponent(
+        student.name.trim().toLowerCase()
+      );
+
+      studentOperations.push({
+        type: "set",
+        ref: studentRef.doc(id),
+        data: {
+          name: student.name,
+          mobile: student.mobile || "",
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }
+      });
+    });
+
+    for (let i = 0; i < studentOperations.length; i += 450) {
+      const batch = window.firebaseDb.batch();
+
+      studentOperations.slice(i, i + 450).forEach(item => {
+        batch.set(item.ref, item.data);
+      });
+
+      await batch.commit();
+    }
+
+    // Bank Accounts Restore करें।
+    if (Array.isArray(json.paymentAccounts)) {
+      await customerRef
+        .collection("settings")
+        .doc("paymentAccounts")
+        .set({
+          accounts: json.paymentAccounts
+        }, { merge: true });
+    }
+
+    // LocalStorage Restore करें।
+    localStorage.setItem(
+      "payments",
+      JSON.stringify(json.payments)
+    );
+
+    localStorage.setItem(
+      "customStudents",
+      JSON.stringify(json.customStudents || [])
+    );
+
+    localStorage.setItem(
+      "studentEdits",
+      JSON.stringify(json.studentEdits || [])
+    );
+
+    if (Array.isArray(json.studentList)) {
+      window.studentList = json.studentList;
+    }
+
+    if (json.seats !== undefined && json.seats !== null) {
+      localStorage.setItem(
+        "seats",
+        JSON.stringify(json.seats)
+      );
+    }
+
+    if (json.admissionHistory !== undefined) {
+      localStorage.setItem(
+        "admissionHistory",
+        JSON.stringify(json.admissionHistory || [])
+      );
+    }
+
+    alert(
+      "Backup Firebase और LocalStorage दोनों में Restore हो गया है।"
+    );
+
     window.location.reload();
 
-  } catch (err) {
-    if (err.name !== "AbortError") {
-      alert("❌ Failed to restore data.");
-      console.error(err);
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      console.error("Restore Error:", error);
+
+      alert(
+        "Restore पूरा नहीं हो पाया।\n\n" +
+        error.message +
+        "\n\nFirebase में कुछ बदलाव हो चुके हों तो उन्हें जाँचें।"
+      );
     }
   }
 }
+
 
 
 // Move focus to next input on Enter key (auto-click Save on last)
@@ -1649,33 +2418,32 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 
-function addNewStudent() {
+
+async function addNewStudent() {
   const name = prompt("नए विद्यार्थी का नाम लिखें:");
 
-  if (!name || !name.trim()) {
-    alert("कृपया विद्यार्थी का नाम लिखें।");
-    return;
-  }
+  if (!name || !name.trim()) return;
 
   const mobile = prompt("विद्यार्थी का मोबाइल नंबर लिखें:");
 
-  if (!mobile || !mobile.trim()) {
-    alert("कृपया मोबाइल नंबर लिखें।");
-    return;
-  }
+  if (!mobile || !mobile.trim()) return;
 
   const cleanName = name.trim();
-  const cleanMobile = mobile.replace(/\D/g, '');
+  const cleanMobile = mobile.replace(/\D/g, "");
 
-  if (cleanMobile.length < 10) {
-    alert("कृपया सही मोबाइल नंबर डालें।");
+  if (cleanMobile.length !== 10) {
+    alert("कृपया सही 10 अंकों का मोबाइल नंबर डालें।");
     return;
   }
 
-  // Duplicate विद्यार्थी की जाँच
+  if (!paymentSyncReady) {
+    alert("Firebase Sync तैयार नहीं है। अभी Student नहीं जोड़ा गया।");
+    return;
+  }
+
   const exists = window.studentList.some(s =>
     s.name.toLowerCase() === cleanName.toLowerCase() ||
-    s.mobile.replace(/\D/g, '') === cleanMobile
+    s.mobile.replace(/\D/g, "") === cleanMobile
   );
 
   if (exists) {
@@ -1688,48 +2456,77 @@ function addNewStudent() {
     mobile: cleanMobile
   };
 
-  // मुख्य लिस्ट में जोड़ें
-  window.studentList.push(newStudent);
-
-  // Local Storage में सेव करें
-  const savedStudents =
-    JSON.parse(localStorage.getItem("customStudents")) || [];
-
-  savedStudents.push(newStudent);
-
-  localStorage.setItem(
-    "customStudents",
-    JSON.stringify(savedStudents)
+  const studentId = encodeURIComponent(
+    cleanName.toLowerCase()
   );
 
-  // तीनों Dropdown में विद्यार्थी जोड़ें
-  ["studentName", "historyStudent"].forEach(id => {
-    const select = document.getElementById(id);
+  const studentRef = window.getCustomerDataRef()
+    .collection("students")
+    .doc(studentId);
 
-    const option = document.createElement("option");
-    option.value = cleanName;
-    option.textContent = cleanName;
+  try {
+    const existingDoc = await studentRef.get();
 
-    select.appendChild(option);
-  });
+    if (existingDoc.exists) {
+      alert("यह विद्यार्थी Firebase में पहले से मौजूद है।");
+      return;
+    }
 
-  const mobileSelect = document.getElementById("mobileNumber");
+    await studentRef.set({
+      name: cleanName,
+      mobile: cleanMobile,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
 
-  const mobileOption = document.createElement("option");
-  mobileOption.value = cleanMobile;
-  mobileOption.textContent = cleanMobile;
+    window.studentList.push(newStudent);
 
-  mobileSelect.appendChild(mobileOption);
+    const savedStudents =
+      JSON.parse(localStorage.getItem("customStudents") || "[]");
 
-  // नए विद्यार्थी को चुनें
-  document.getElementById("studentName").value = cleanName;
-document.getElementById("manageStudentSelect").value = cleanName;
-  mobileSelect.value = cleanMobile;
+    savedStudents.push(newStudent);
 
-  alert("नया विद्यार्थी सफलतापूर्वक जुड़ गया है।");
-} 
+    localStorage.setItem(
+      "customStudents",
+      JSON.stringify(savedStudents)
+    );
 
-function updateStudent() {
+    ["manageStudentSelect", "studentName", "historyStudent"].forEach(id => {
+      const select = document.getElementById(id);
+
+      const option = document.createElement("option");
+      option.value = cleanName;
+      option.textContent = cleanName;
+
+      select.appendChild(option);
+    });
+
+    const mobileSelect = document.getElementById("mobileNumber");
+
+    const mobileOption = document.createElement("option");
+    mobileOption.value = cleanMobile;
+    mobileOption.textContent = cleanMobile;
+
+    mobileSelect.appendChild(mobileOption);
+
+    document.getElementById("studentName").value = cleanName;
+    document.getElementById("manageStudentSelect").value = cleanName;
+    mobileSelect.value = cleanMobile;
+
+    window.updateDashboardStats();
+
+    alert("नया विद्यार्थी Local और Firebase दोनों में सेव हो गया है।");
+
+  } catch (error) {
+    console.error("Add Student Firebase Error:", error);
+
+    alert("विद्यार्थी सेव नहीं हुआ।\n\n" + error.message);
+  }
+}
+
+
+
+
+async function updateStudent() {
   const oldName = document.getElementById("manageStudentSelect").value;
 
   if (!oldName) {
@@ -1738,7 +2535,6 @@ function updateStudent() {
   }
 
   const student = window.studentList.find(s => s.name === oldName);
-
   if (!student) return;
 
   const newName = prompt("विद्यार्थी का सही नाम लिखें:", student.name);
@@ -1748,19 +2544,18 @@ function updateStudent() {
   if (!newMobile || !newMobile.trim()) return;
 
   const cleanName = newName.trim();
-  const cleanMobile = newMobile.replace(/\D/g, '');
+  const cleanMobile = newMobile.replace(/\D/g, "");
 
-  if (cleanMobile.length < 10) {
+  if (cleanMobile.length !== 10) {
     alert("सही 10 अंकों का मोबाइल नंबर डालें।");
     return;
   }
 
-  // Duplicate Check
   const duplicate = window.studentList.some(s =>
     s !== student &&
     (
       s.name.toLowerCase() === cleanName.toLowerCase() ||
-      s.mobile.replace(/\D/g, '') === cleanMobile
+      s.mobile.replace(/\D/g, "") === cleanMobile
     )
   );
 
@@ -1769,16 +2564,65 @@ function updateStudent() {
     return;
   }
 
+  if (!paymentSyncReady) {
+    alert("Firebase Sync तैयार नहीं है। अभी Update नहीं किया गया।");
+    return;
+  }
+
   const previousName = student.name;
   const previousMobile = student.mobile;
 
-  // Student List Update
+  const oldEdits = localStorage.getItem("studentEdits");
+  const oldCustomStudents = localStorage.getItem("customStudents");
+  const oldPaymentData = localStorage.getItem("payments");
+
+  let allPayments = JSON.parse(oldPaymentData || "{}");
+
+  const oldRecords = allPayments[previousName] || [];
+  const existingRecords = allPayments[cleanName] || [];
+
+  if (previousName !== cleanName) {
+    allPayments[cleanName] = [
+      ...oldRecords,
+      ...existingRecords
+    ];
+
+    delete allPayments[previousName];
+  }
+
+  if (allPayments[cleanName]) {
+    allPayments[cleanName].forEach(p => {
+      p.mobileNumber = cleanMobile;
+    });
+  }
+
+  try {
+    await window.updateStudentAndPaymentInFirebase(
+      previousName,
+      cleanName,
+      cleanMobile,
+      allPayments[cleanName] || []
+    );
+
+  } catch (error) {
+    localStorage.setItem("studentEdits", oldEdits || "[]");
+    localStorage.setItem("customStudents", oldCustomStudents || "[]");
+    localStorage.setItem("payments", oldPaymentData || "{}");
+
+    console.error("Student Update Error:", error);
+
+    alert(
+      "Update पूरा नहीं हुआ। डेटा सुरक्षित रखा गया है।\n\n" +
+      error.message
+    );
+
+    return;
+  }
+
   student.name = cleanName;
   student.mobile = cleanMobile;
 
-  // Save edited student information permanently
-  let edits = JSON.parse(localStorage.getItem("studentEdits")) || [];
-
+  let edits = JSON.parse(oldEdits || "[]");
   edits = edits.filter(s => s.oldName !== previousName);
 
   edits.push({
@@ -1789,8 +2633,7 @@ function updateStudent() {
 
   localStorage.setItem("studentEdits", JSON.stringify(edits));
 
-  // Update Custom Students if applicable
-  let savedStudents = JSON.parse(localStorage.getItem("customStudents")) || [];
+  let savedStudents = JSON.parse(oldCustomStudents || "[]");
 
   const customIndex = savedStudents.findIndex(s =>
     s.name === previousName || s.mobile === previousMobile
@@ -1801,36 +2644,14 @@ function updateStudent() {
       name: cleanName,
       mobile: cleanMobile
     };
-    localStorage.setItem("customStudents", JSON.stringify(savedStudents));
   }
 
-  // Update Payment History student name
-  let allPayments = JSON.parse(localStorage.getItem("payments")) || {};
-
-  if (previousName !== cleanName) {
-    const oldPayments = allPayments[previousName] || [];
-    const existingPayments = allPayments[cleanName] || [];
-
-    allPayments[cleanName] = [
-      ...oldPayments,
-      ...existingPayments
-    ];
-
-    delete allPayments[previousName];
-  }
-
-  // Update mobile number in all payment records
-  if (allPayments[cleanName]) {
-    allPayments[cleanName].forEach(p => {
-      p.mobileNumber = cleanMobile;
-    });
-  }
-
+  localStorage.setItem("customStudents", JSON.stringify(savedStudents));
   localStorage.setItem("payments", JSON.stringify(allPayments));
 
-  // Update all three dropdowns
-  ["studentName", "historyStudent"].forEach(id => {
+  ["studentName", "historyStudent", "manageStudentSelect"].forEach(id => {
     const select = document.getElementById(id);
+    if (!select) return;
 
     Array.from(select.options).forEach(option => {
       if (option.value === previousName) {
@@ -1838,16 +2659,24 @@ function updateStudent() {
         option.textContent = cleanName;
       }
     });
+
+    if (select.value === previousName || id === "manageStudentSelect") {
+      select.value = cleanName;
+    }
   });
 
   const mobileSelect = document.getElementById("mobileNumber");
 
-  Array.from(mobileSelect.options).forEach(option => {
-    if (option.value === previousMobile) {
-      option.value = cleanMobile;
-      option.textContent = cleanMobile;
-    }
-  });
+  if (mobileSelect) {
+    Array.from(mobileSelect.options).forEach(option => {
+      if (option.value === previousMobile) {
+        option.value = cleanMobile;
+        option.textContent = cleanMobile;
+      }
+    });
+
+    mobileSelect.value = cleanMobile;
+  }
 
   document.getElementById("studentName").value = cleanName;
   document.getElementById("mobileNumber").value = cleanMobile;
@@ -1856,6 +2685,8 @@ function updateStudent() {
 
   showHistory();
 }
+
+
 // Sidebar Hide / Show
 function toggleSidebar() {
   const sidebar = document.getElementById("mainSidebar");
