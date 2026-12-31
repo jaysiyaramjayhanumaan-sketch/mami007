@@ -955,6 +955,22 @@ window.renamePaymentInFirebase = async function (oldName, newName, records) {
 
 
 // Login के बाद एक बार Payment Sync शुरू करें
+function wisdomStableStringify(value) {
+  if (Array.isArray(value)) {
+    return "[" + value.map(wisdomStableStringify).join(",") + "]";
+  }
+
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).sort();
+
+    return "{" + keys.map(key =>
+      JSON.stringify(key) + ":" +
+      wisdomStableStringify(value[key])
+    ).join(",") + "}";
+  }
+
+  return JSON.stringify(value);
+}
 
 
 
@@ -996,8 +1012,8 @@ window.startPaymentSync = async function () {
       // केवल वही रिकॉर्ड Conflict होंगे जो Local में भी मौजूद हैं।
 if (
   localKey &&
-  JSON.stringify(localRecords) !==
-  JSON.stringify(remoteRecords)
+  wisdomStableStringify(localRecords) !==
+  wisdomStableStringify(remoteRecords)
 ) {
   conflicts.push(studentName);
 }
