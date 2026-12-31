@@ -993,12 +993,14 @@ window.startPaymentSync = async function () {
         ? localPayments[localKey]
         : [];
 
-      if (
-        JSON.stringify(localRecords) !==
-        JSON.stringify(remoteRecords)
-      ) {
-        conflicts.push(studentName);
-      }
+      // केवल वही रिकॉर्ड Conflict होंगे जो Local में भी मौजूद हैं।
+if (
+  localKey &&
+  JSON.stringify(localRecords) !==
+  JSON.stringify(remoteRecords)
+) {
+  conflicts.push(studentName);
+}
 
       paymentVersions[doc.id] = {
         version: Number(data.version) || 1,
@@ -1170,6 +1172,131 @@ window.startPaymentSync = async function () {
     throw error;
   }
 };
+
+// कंप्यूटर के Local Payments को Firebase में एक बार अपडेट करें
+window.pushLocalPaymentsToFirebaseOnce = async function () {
+  try {
+    if (!window.firebaseAuth.currentUser) {
+      throw new Error("पहले Customer Login करें।");
+    }
+
+    if (paymentSyncStarted || paymentSyncReady) {
+      throw new Error("Live Sync पहले से चालू है।");
+    }
+
+    if (
+      localStorage.getItem("wisdomLocalPaymentsUploaded_v1") === "yes"
+    ) {
+      alert("Local Payments का Initial Upload पहले ही हो चुका है।");
+      return;
+    }
+
+    const localPayments = JSON.parse(
+      localStorage.getItem("payments") || "{}"
+    );
+
+    if (
+      !localPayments ||
+      typeof localPayments !== "object" ||
+      Array.isArray(localPayments)
+    ) {
+      throw new Error("Local Payment Data सही नहीं है।");
+    }
+
+    const paymentRef = window.getCustomerDataRef()
+      .collection("payments");
+
+    // Firebase के मौजूदा रिकॉर्ड पढ़ें।
+    const remoteSnapshot = await paymentRef.get();
+
+    const remoteMap = new Map();
+
+    remoteSnapshot.forEach(doc => {
+      remoteMap.set(doc.id, doc.data());
+    });
+
+    const entries = Object.entries(localPayments);
+    const usedIds = new Set();
+
+    // पहले सभी Local Records की जाँच करें।
+    for (const [name, records] of entries) {
+      if (!name || !name.trim()) {
+        throw new Error("किसी Payment का Student Name खाली है।");
+      }
+
+      if (!Array.isArray(records)) {
+        throw new Error(name + " के Payment Records सही नहीं हैं।");
+      }
+
+      const id = encodeURIComponent(name.trim().toLowerCase());
+
+      if (usedIds.has(id)) {
+        throw new Error(
+          "एक ही Student के नाम की Duplicate Entry मिली: " + name
+        );
+      }
+
+      usedIds.add(id);
+    }
+
+    let uploaded = 0;
+
+    // Firestore Batch में अधिकतम 450 रिकॉर्ड एक बार में लिखें।
+    for (let i = 0; i < entries.length; i += 450) {
+      const batch = window.firebaseDb.batch();
+
+      const currentEntries = entries.slice(i, i + 450);
+
+      currentEntries.forEach(([name, records]) => {
+        const id = encodeURIComponent(name.trim().toLowerCase());
+
+        const oldData = remoteMap.get(id);
+
+        const oldVersion = oldData
+          ? Number(oldData.version) || 1
+          : 0;
+
+        batch.set(paymentRef.doc(id), {
+          studentName: name,
+          records: records,
+          version: oldVersion + 1,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      });
+
+      await batch.commit();
+      uploaded += currentEntries.length;
+    }
+
+    // सफल Upload के बाद मौजूदा Live Sync शुरू करें।
+    await window.startPaymentSync();
+
+    if (!paymentSyncReady) {
+      throw new Error("Live Sync शुरू नहीं हो पाया।");
+    }
+
+    localStorage.setItem(
+      "wisdomLocalPaymentsUploaded_v1",
+      "yes"
+    );
+
+    alert(
+      "Local Payments Firebase में सफलतापूर्वक अपडेट हो गए!\n\n" +
+      "Local Student Payment Entries: " + uploaded +
+      "\n\nLive Sync भी शुरू हो गया है।"
+    );
+
+  } catch (error) {
+    console.error("Initial Local Payment Upload Error:", error);
+
+    alert(
+      "Initial Upload पूरा नहीं हुआ।\n\n" +
+      error.message +
+      "\n\nडेटा डिलीट नहीं किया गया है।"
+    );
+  }
+};
+
 
 
 
