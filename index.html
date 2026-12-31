@@ -1237,6 +1237,27 @@ window.updateDashboardStats = function () {
   const allPayments = JSON.parse(
     localStorage.getItem("payments") || "{}"
   );
+  const students = window.studentList || [];
+  const payments = JSON.parse(localStorage.getItem("payments") || "{}");
+
+  let paymentCount = 0;
+
+  Object.values(payments).forEach(function (records) {
+    if (Array.isArray(records)) {
+      paymentCount += records.length;
+    }
+  });
+
+  console.log("Old Students:", students.length);
+  console.log("Old Payments:", paymentCount);
+};
+// Update Dashboard Statistics
+window.updateDashboardStats = function () {
+
+  const students = window.studentList || [];
+  const allPayments = JSON.parse(
+    localStorage.getItem("payments") || "{}"
+  );
 
   let totalPayments = 0;
   let totalIncome = 0;
